@@ -1,0 +1,449 @@
+/**
+ * Dark-glass Tactical Sci-Fi HUD with custom SVGs, live Minimap canvas,
+ * multi-touch mobile controls, optional virtual thumbstick toggle,
+ * Pause menu, and Game Over / Restart overlay.
+ */
+export class HUD {
+  constructor(container, inputManager, audioManager, callbacks) {
+    this.container = container;
+    this.input = inputManager;
+    this.audio = audioManager;
+    this.callbacks = callbacks;
+
+    this.thumbstickEnabled = false;
+    this._render();
+    this._bindEvents();
+  }
+
+  _render() {
+    this.container.innerHTML = `
+      <!-- Crimson Damage Vignette Feedback -->
+      <div class="damage-vignette" id="hud-damage-vignette"></div>
+
+      <div class="hud-top">
+        <!-- Top-Left: Helmet Portrait, Health, G-DRIVE, Ammo, Score -->
+        <div class="hud-status-panel" id="hud-status-panel">
+          <div class="hud-portrait" id="hud-portrait" aria-label="Vanguard Helmet">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M14 56 C14 44 20 39 32 39 C44 39 50 44 50 56 Z" fill="#1e5ba8" stroke="#5cc4ff" stroke-width="1.5"/>
+              <path d="M22 42 L32 48 L42 42" stroke="#ff9d2e" stroke-width="2" stroke-linecap="round"/>
+              <path d="M32 8 L47 18 L45 36 L32 43 L19 36 L17 18 Z" fill="#1b4d8e" stroke="#66d9ff" stroke-width="2"/>
+              <path d="M23 22 L32 26 L41 22 L39 32 L32 35 L25 32 Z" fill="#ff9d2e" stroke="#ffd27d" stroke-width="1.2"/>
+              <path d="M28 11 L36 11 L35 17 L29 17 Z" fill="#5cc4ff"/>
+              <circle cx="20" cy="30" r="2" fill="#00e5ff"/>
+              <circle cx="44" cy="30" r="2" fill="#00e5ff"/>
+            </svg>
+          </div>
+          <div class="hud-bars-col">
+            <div class="hud-bar-row">
+              <div class="bar-track" aria-label="Health Bar">
+                <div class="bar-fill health" id="hud-health-bar"></div>
+              </div>
+              <div class="hud-ammo" id="hud-ammo-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="4" y="6" width="3" height="13" rx="1"/>
+                  <path d="M4 6 L5.5 2 L7 6 Z"/>
+                  <rect x="10.5" y="6" width="3" height="13" rx="1"/>
+                  <path d="M10.5 6 L12 2 L13.5 6 Z"/>
+                  <rect x="17" y="6" width="3" height="13" rx="1"/>
+                  <path d="M17 6 L18.5 2 L20 6 Z"/>
+                </svg>
+                <span id="hud-ammo-text">32 / ∞</span>
+              </div>
+            </div>
+            <div class="hud-bar-row">
+              <div class="bar-track thin" aria-label="G-DRIVE Energy Bar">
+                <div class="bar-fill gdrive" id="hud-gdrive-bar"></div>
+              </div>
+            </div>
+            <div class="hud-meta-row">
+              <div class="hud-gdrive-text" id="hud-gdrive-text">G-DRIVE: 100%</div>
+              <div class="hud-score-text">SCORE <span id="hud-score-val">0</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right: Fullscreen, Pause, Live Minimap -->
+        <div class="hud-right-col">
+          <div class="hud-util-btns hud-interactive">
+            <button class="icon-btn" id="btn-fullscreen" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+              </svg>
+            </button>
+            <button class="icon-btn" id="btn-pause" title="Pause (P / Esc)" aria-label="Pause Game">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="4.2" height="14" rx="1"/>
+                <rect x="13.8" y="5" width="4.2" height="14" rx="1"/>
+              </svg>
+            </button>
+          </div>
+          <div class="minimap-wrap">
+            <canvas id="minimap-canvas" width="196" height="76"></canvas>
+            <div class="wave-tag" id="hud-wave-tag">WAVE 01</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sector Wave Announcement -->
+      <div class="wave-banner" id="hud-wave-banner">SECTOR WAVE 01</div>
+
+      <!-- Mech Board / Status Prompt -->
+      <button class="mech-prompt hud-interactive" id="btn-mech-prompt" aria-label="Board Combat Mech">
+        [V] BOARD COMBAT MECH
+      </button>
+
+      <!-- Bottom Multi-Touch Controls -->
+      <div class="hud-bottom">
+        <div class="controls-left hud-interactive">
+          <div class="thumbstick-base enabled" id="touch-stick-base" aria-label="4-Way Movement Joystick (Left, Right, Up to Jump, Down to Crouch)">
+            <span class="stick-arrow up">▲</span>
+            <span class="stick-arrow down">▼</span>
+            <span class="stick-arrow left">◄</span>
+            <span class="stick-arrow right">►</span>
+            <div class="thumbstick-knob" id="touch-stick-knob"></div>
+          </div>
+        </div>
+
+        <div class="controls-right hud-interactive">
+          <div class="mech-action-col" id="mech-controls-group">
+            <button class="touch-btn missile-btn" id="btn-missile" aria-label="Launch Homing Missiles">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M5 19 L14 10 M14 10 L19 5 M14 5 H19 V10"/>
+                <path d="M4 14 L10 20"/>
+              </svg>
+              <span id="hud-missile-count">MSL 6</span>
+            </button>
+            <button class="touch-btn eject-btn" id="btn-eject" aria-label="Eject from Mech">
+              <span>EJECT</span>
+            </button>
+          </div>
+
+          <button class="touch-btn flip-btn" id="btn-flip" aria-label="Gravity Flip">
+            <svg width="26" height="14" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 12 C12 4 24 4 30 12"/>
+              <path d="M25 12 L30 12 L29 7"/>
+            </svg>
+            <span>GRAVITY<br/>FLIP</span>
+            <svg width="26" height="14" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M30 4 C24 12 12 12 6 4"/>
+              <path d="M11 4 L6 4 L7 9"/>
+            </svg>
+          </button>
+
+          <div class="action-stack">
+            <button class="touch-btn fire-btn" id="btn-fire" aria-label="Fire Plasma Rifle">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="14" cy="14" r="8"/>
+                <circle cx="14" cy="14" r="2" fill="currentColor"/>
+                <path d="M14 2v5M14 21v5M2 14h5M21 14h5"/>
+              </svg>
+              <span>FIRE</span>
+            </button>
+            <button class="touch-btn jump-btn" id="btn-jump" aria-label="Jump or Jetpack">
+              <span>JUMP /<br/>JET</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div class="hud-overlay" id="overlay-pause">
+        <div class="overlay-card">
+          <h2 class="overlay-title">SYSTEM PAUSED</h2>
+          <p class="overlay-sub">ZERO-G VANGUARD // TACTICAL LINK STANDBY</p>
+          <div class="overlay-actions">
+            <button class="sci-btn" id="btn-resume">Resume Mission</button>
+            <button class="sci-btn secondary" id="btn-mute">Audio: ON</button>
+            <button class="sci-btn secondary" id="btn-pause-restart">Restart Sector</button>
+          </div>
+          <div class="key-hints">
+            <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Move &nbsp;•&nbsp;
+            <kbd>S</kbd>/<kbd>↓</kbd> Crouch &nbsp;•&nbsp;
+            <kbd>W</kbd>/<kbd>Space</kbd> Jump / Jet<br/>
+            <kbd>Shift</kbd>/<kbd>E</kbd>/<kbd>G</kbd> Gravity Flip &nbsp;•&nbsp;
+            <kbd>J</kbd>/<kbd>F</kbd>/Click Fire &nbsp;•&nbsp; <kbd>R</kbd> Reload<br/>
+            <kbd>V</kbd>/<kbd>Enter</kbd> Board/Eject Mech &nbsp;•&nbsp;
+            <kbd>Q</kbd>/<kbd>M</kbd>/Right-Click Missiles
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="hud-overlay" id="overlay-gameover">
+        <div class="overlay-card">
+          <h2 class="overlay-title danger">VANGUARD DOWN</h2>
+          <p class="overlay-sub">Hull integrity breached in Anti-Grav Sector.</p>
+          <div class="overlay-stats">
+            <div class="stat-item">
+              <span class="stat-label">Score</span>
+              <span class="stat-val" id="go-score">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Wave</span>
+              <span class="stat-val" id="go-wave">1</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Kills</span>
+              <span class="stat-val" id="go-kills">0</span>
+            </div>
+          </div>
+          <div class="overlay-actions">
+            <button class="sci-btn" id="btn-restart">Redeploy Vanguard</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.el = {
+      damageVignette: this.container.querySelector('#hud-damage-vignette'),
+      statusPanel: this.container.querySelector('#hud-status-panel'),
+      portrait: this.container.querySelector('#hud-portrait'),
+      healthBar: this.container.querySelector('#hud-health-bar'),
+      gdriveBar: this.container.querySelector('#hud-gdrive-bar'),
+      gdriveText: this.container.querySelector('#hud-gdrive-text'),
+      ammoBox: this.container.querySelector('#hud-ammo-box'),
+      ammoText: this.container.querySelector('#hud-ammo-text'),
+      scoreVal: this.container.querySelector('#hud-score-val'),
+      waveTag: this.container.querySelector('#hud-wave-tag'),
+      waveBanner: this.container.querySelector('#hud-wave-banner'),
+      mechPrompt: this.container.querySelector('#btn-mech-prompt'),
+      mechControls: this.container.querySelector('#mech-controls-group'),
+      missileBtn: this.container.querySelector('#btn-missile'),
+      missileCount: this.container.querySelector('#hud-missile-count'),
+      ejectBtn: this.container.querySelector('#btn-eject'),
+      minimap: this.container.querySelector('#minimap-canvas'),
+      flipBtn: this.container.querySelector('#btn-flip'),
+      stickBase: this.container.querySelector('#touch-stick-base'),
+      stickKnob: this.container.querySelector('#touch-stick-knob'),
+      pauseOverlay: this.container.querySelector('#overlay-pause'),
+      gameoverOverlay: this.container.querySelector('#overlay-gameover'),
+      muteBtn: this.container.querySelector('#btn-mute'),
+      goScore: this.container.querySelector('#go-score'),
+      goWave: this.container.querySelector('#go-wave'),
+      goKills: this.container.querySelector('#go-kills')
+    };
+
+    this.minimapCtx = this.el.minimap.getContext('2d');
+  }
+
+  _bindEvents() {
+    // Multi-touch controls (4-way Joystick + Right Action Cluster)
+    this.input.bindTouchButton(this.el.flipBtn, 'flip');
+    this.input.bindTouchButton(this.container.querySelector('#btn-fire'), 'fire');
+    this.input.bindTouchButton(this.container.querySelector('#btn-jump'), 'jump');
+    this.input.bindTouchButton(this.el.missileBtn, 'missile');
+    this.input.bindTouchButton(this.el.ejectBtn, 'mech');
+    this.input.bindThumbstick(this.el.stickBase, this.el.stickKnob);
+
+    this.el.mechPrompt.addEventListener('click', () => {
+      this.audio?.unlock();
+      this.input.triggerMechToggle();
+    });
+
+    // Fullscreen toggle
+    this.container.querySelector('#btn-fullscreen').addEventListener('click', () => {
+      this.audio?.unlock();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    // Pause button
+    this.container.querySelector('#btn-pause').addEventListener('click', () => {
+      this.audio?.unlock();
+      this.callbacks.onTogglePause?.();
+    });
+
+    // Pause menu buttons
+    this.container.querySelector('#btn-resume').addEventListener('click', () => {
+      this.callbacks.onTogglePause?.();
+    });
+
+    this.el.muteBtn.addEventListener('click', () => {
+      const muted = this.audio.toggleMute();
+      this.el.muteBtn.textContent = `Audio: ${muted ? 'OFF' : 'ON'}`;
+    });
+
+    this.container.querySelector('#btn-pause-restart').addEventListener('click', () => {
+      this.callbacks.onRestart?.();
+    });
+
+    this.container.querySelector('#btn-restart').addEventListener('click', () => {
+      this.callbacks.onRestart?.();
+    });
+  }
+
+  setPaused(isPaused) {
+    this.el.pauseOverlay.classList.toggle('open', isPaused);
+  }
+
+  setGameOver(isOver, score = 0, wave = 1, kills = 0) {
+    this.el.gameoverOverlay.classList.toggle('open', isOver);
+    if (isOver) {
+      this.el.goScore.textContent = String(score);
+      this.el.goWave.textContent = String(wave);
+      this.el.goKills.textContent = String(kills);
+    }
+  }
+
+  update(player, enemyManager, level, mech = null) {
+    const inMech = Boolean(mech && mech.piloted);
+
+    // Health bar (shows Mech Armor in amber when piloting Mech, or Vanguard HP in green on foot)
+    if (inMech) {
+      const armorPct = Math.max(0, Math.min(100, (mech.armor / mech.maxArmor) * 100));
+      this.el.healthBar.style.width = `${armorPct}%`;
+      this.el.healthBar.classList.add('mech-armor');
+      this.el.healthBar.classList.toggle('low', armorPct < 25);
+    } else {
+      const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
+      this.el.healthBar.style.width = `${hpPct}%`;
+      this.el.healthBar.classList.remove('mech-armor');
+      this.el.healthBar.classList.toggle('low', hpPct < 30);
+    }
+
+    // G-DRIVE bar & percentage
+    const gdPct = Math.round(Math.max(0, Math.min(100, (player.gDrive / player.maxGDrive) * 100)));
+    this.el.gdriveBar.style.width = `${gdPct}%`;
+    this.el.gdriveText.textContent = inMech
+      ? `MECH G-DRIVE: ${gdPct}%`
+      : `G-DRIVE: ${gdPct}%`;
+    this.el.flipBtn.classList.toggle('disabled', player.gDrive < player.flipCost);
+
+    // Ammo / Mech Weapons readout
+    if (inMech) {
+      this.el.ammoText.textContent = `ROTARY ∞ | M:${mech.missiles}`;
+      this.el.ammoBox.classList.remove('reloading');
+    } else if (player.reloading) {
+      this.el.ammoText.textContent = 'RELOAD...';
+      this.el.ammoBox.classList.add('reloading');
+    } else {
+      this.el.ammoText.textContent = `${player.ammo} / ∞`;
+      this.el.ammoBox.classList.remove('reloading');
+    }
+
+    // Damage Vignette & Mech Portrait Theme Glow
+    const dmgAlpha = Math.max(player.damageFlash || 0, (mech && mech.damageFlash) || 0);
+    if (this.el.damageVignette) {
+      this.el.damageVignette.style.opacity = String((dmgAlpha * 0.72).toFixed(3));
+    }
+    this.el.statusPanel?.classList.toggle('mech-mode', inMech);
+    this.el.portrait?.classList.toggle('mech-mode', inMech);
+
+    // Mech prompt & dedicated Missile/Eject buttons
+    if (mech) {
+      if (mech.repairTimer > 0) {
+        this.el.mechPrompt.textContent = `MECH REPAIRING: ${Math.ceil(mech.repairTimer)}s`;
+        this.el.mechPrompt.classList.add('visible', 'repairing');
+      } else {
+        this.el.mechPrompt.textContent = '[V] BOARD COMBAT MECH';
+        this.el.mechPrompt.classList.remove('repairing');
+        this.el.mechPrompt.classList.toggle('visible', mech.canBoard(player));
+      }
+      this.el.mechControls.classList.toggle('visible', inMech);
+      this.el.missileCount.textContent = `MSL ${mech.missiles}`;
+      this.el.missileBtn.classList.toggle('disabled', mech.missiles <= 0);
+    }
+
+    // Score & Wave + Live Remaining Hostiles count
+    this.el.scoreVal.textContent = String(enemyManager.score);
+    const remaining = enemyManager.enemies.length;
+    this.el.waveTag.textContent = `WAVE ${String(enemyManager.wave).padStart(2, '0')} • ${remaining} LEFT`;
+
+    if (enemyManager.waveBannerTimer > 0) {
+      this.el.waveBanner.textContent = enemyManager.waveBannerText;
+      this.el.waveBanner.classList.add('visible');
+    } else {
+      this.el.waveBanner.classList.remove('visible');
+    }
+
+    // Render live Minimap
+    this._drawMinimap(player, enemyManager, level, mech);
+  }
+
+  _drawMinimap(player, enemyManager, level, mech = null) {
+    const ctx = this.minimapCtx;
+    const w = this.el.minimap.width;
+    const h = this.el.minimap.height;
+    const b = level.bounds;
+    const spanX = b.maxX - b.minX;
+    const spanY = b.ceilingY - b.floorY;
+
+    const mapX = (wx) => 10 + ((wx - b.minX) / spanX) * (w - 20);
+    const mapY = (wy) => h - 10 - ((wy - b.floorY) / spanY) * (h - 22);
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Corridor background frame
+    ctx.fillStyle = 'rgba(14, 28, 46, 0.72)';
+    ctx.fillRect(10, 12, w - 20, h - 22);
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(10, 12, w - 20, h - 22);
+
+    // Anti-grav zones (cyan vertical bands)
+    for (const z of level.antiGravZones) {
+      const zx = mapX(z.x - z.width * 0.5);
+      const zw = (z.width / spanX) * (w - 20);
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.22)';
+      ctx.fillRect(zx, 13, zw, h - 24);
+    }
+
+    // Platforms
+    ctx.fillStyle = 'rgba(130, 185, 225, 0.65)';
+    for (const p of level.platforms) {
+      const px = mapX(p.x - p.w * 0.5);
+      const py = mapY(p.y);
+      const pw = (p.w / spanX) * (w - 20);
+      ctx.fillRect(px, py - 1.5, pw, 3);
+    }
+
+    // Explosive canisters (amber dots)
+    ctx.fillStyle = '#ff9233';
+    for (const c of level.canisters) {
+      if (!c.alive) continue;
+      ctx.fillRect(mapX(c.x) - 1.5, mapY(c.y) - 1.5, 3, 3);
+    }
+
+    // Enemies (red dots)
+    ctx.fillStyle = '#ff2e4c';
+    for (const e of enemyManager.enemies) {
+      if (!e.alive) continue;
+      ctx.beginPath();
+      ctx.arc(mapX(e.x), mapY(e.y), 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Parked Combat Mech marker (bright gold diamond)
+    if (mech && !mech.piloted && mech.isAvailable()) {
+      const mx = mapX(mech.x);
+      const my = mapY(mech.y);
+      ctx.fillStyle = '#ffbe33';
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 4.2);
+      ctx.lineTo(mx + 4.2, my);
+      ctx.lineTo(mx, my + 4.2);
+      ctx.lineTo(mx - 4.2, my);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Player blip (bright cyan dot + facing arrow)
+    const px = mapX(player.x);
+    const py = mapY(player.y);
+    ctx.fillStyle = '#00f0ff';
+    ctx.beginPath();
+    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + player.facing * 6, py);
+    ctx.stroke();
+  }
+}
