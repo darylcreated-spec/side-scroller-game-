@@ -64,10 +64,22 @@ export class SceneManager {
 
     this._setupLights();
 
+    this._lastW = 0;
+    this._lastH = 0;
     this._onResize = this._onResize.bind(this);
     window.addEventListener('resize', this._onResize);
-    window.addEventListener('orientationchange', this._onResize);
+    window.addEventListener('orientationchange', () => {
+      this._onResize();
+      setTimeout(this._onResize, 120);
+      setTimeout(this._onResize, 350);
+    });
     window.visualViewport?.addEventListener('resize', this._onResize);
+
+    // ResizeObserver on #game-root guarantees exact sync after rotation / fullscreen transitions
+    if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+      this._resizeObserver = new ResizeObserver(this._onResize);
+      this._resizeObserver.observe(this.canvas.parentElement);
+    }
     this._onResize();
   }
 
@@ -141,16 +153,29 @@ export class SceneManager {
   }
 
   render() {
+    // Fail-safe per-frame check: if mobile rotation/fullscreen changed container size, resize immediately
+    const parent = this.canvas.parentElement;
+    if (parent) {
+      const cw = parent.clientWidth;
+      const ch = parent.clientHeight;
+      if (cw > 0 && ch > 0 && (cw !== this._lastW || ch !== this._lastH)) {
+        this._onResize();
+      }
+    }
     this.composer.render();
   }
 
   _onResize() {
-    const vv = window.visualViewport;
-    const w = Math.round(vv ? vv.width : window.innerWidth);
-    const h = Math.round(vv ? vv.height : window.innerHeight);
+    const parent = this.canvas.parentElement;
+    const w = Math.round(parent ? parent.clientWidth : window.innerWidth);
+    const h = Math.round(parent ? parent.clientHeight : window.innerHeight);
     if (w <= 0 || h <= 0) return;
+
+    this._lastW = w;
+    this._lastH = h;
     this.camera.aspect = w / h;
-    // Adapt camera distance so wide short mobile landscape AND taller tablets frame the full corridor
+
+    // Adapt camera distance so wide short mobile landscape AND taller screens frame the full corridor
     const aspect = w / h;
     let targetZ = 14.8;
     if (aspect < 1.55) {
@@ -160,16 +185,19 @@ export class SceneManager {
     }
     this.camPos.z = targetZ;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     this.bloomPass.setSize(w, h);
   }
 
   dispose() {
     window.removeEventListener('resize', this._onResize);
-    window.removeEventListener('orientationchange', this._onResize);
     window.visualViewport?.removeEventListener('resize', this._onResize);
+    this._resizeObserver?.disconnect();
     this.envTex?.dispose();
     this.composer.dispose();
     this.renderer.dispose();
