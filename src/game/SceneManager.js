@@ -66,6 +66,9 @@ export class SceneManager {
 
     this._onResize = this._onResize.bind(this);
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onResize);
+    window.visualViewport?.addEventListener('resize', this._onResize);
+    this._onResize();
   }
 
   _setupLights() {
@@ -142,20 +145,31 @@ export class SceneManager {
   }
 
   _onResize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const vv = window.visualViewport;
+    const w = Math.round(vv ? vv.width : window.innerWidth);
+    const h = Math.round(vv ? vv.height : window.innerHeight);
+    if (w <= 0 || h <= 0) return;
     this.camera.aspect = w / h;
-    const aspectBoost = w / h < 1.55 ? (1.55 - w / h) * 4.5 : 0;
-    this.camPos.z = 14.8 + aspectBoost;
+    // Adapt camera distance so wide short mobile landscape AND taller tablets frame the full corridor
+    const aspect = w / h;
+    let targetZ = 14.8;
+    if (aspect < 1.55) {
+      targetZ = 14.8 + (1.55 - aspect) * 4.5;
+    } else if (aspect > 2.15) {
+      targetZ = 13.8;
+    }
+    this.camPos.z = targetZ;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
     this.bloomPass.setSize(w, h);
   }
 
   dispose() {
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onResize);
+    window.visualViewport?.removeEventListener('resize', this._onResize);
     this.envTex?.dispose();
     this.composer.dispose();
     this.renderer.dispose();

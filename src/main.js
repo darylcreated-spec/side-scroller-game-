@@ -78,7 +78,10 @@ class ZeroGVanguardGame {
       this.togglePause();
     }
 
-    if (this.state === 'playing') {
+    // Auto-pause simulation while mobile device is held in portrait orientation (behind Rotate overlay)
+    const isMobilePortrait = window.innerHeight > window.innerWidth && window.innerWidth <= 720;
+
+    if (this.state === 'playing' && !isMobilePortrait) {
       this.elapsedTime += dt;
 
       // Board / Eject Combat Mech toggle (V / Enter / HUD button)

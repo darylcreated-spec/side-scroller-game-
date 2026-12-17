@@ -11,6 +11,7 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #0b0e14;
   color: #e6f4ff;
@@ -18,12 +19,15 @@ body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  overscroll-behavior: none;
 }
 
 #game-root {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #0b0e14;
 }
@@ -646,51 +650,180 @@ body {
   font-size: 10px;
 }
 
-/* Compact adjustments for short mobile landscape screens */
-@media (max-height: 460px) {
-  .hud-portrait {
-    width: 44px;
-    height: 44px;
+/* ==================== PORTRAIT ROTATE OVERLAY ==================== */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 11, 20, 0.94);
+  backdrop-filter: blur(10px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  pointer-events: auto;
+  padding: 20px;
+}
+
+@media (orientation: portrait) and (max-width: 720px) {
+  .rotate-overlay {
+    display: flex;
   }
-  .hud-status-panel.mech-mode {
-  border-color: rgba(255, 185, 55, 0.65);
-  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 175, 45, 0.14);
 }
 
-.hud-portrait.mech-mode {
-  border-color: #ffbe33;
-  box-shadow: inset 0 0 12px rgba(255, 185, 55, 0.45);
+.rotate-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  color: #00e5ff;
+  animation: rotatePhone 2.2s ease-in-out infinite;
 }
 
-.hud-portrait svg {
+@keyframes rotatePhone {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 75% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* Compact adjustments for mobile landscape screens (including browser tabs with URL/nav bars) */
+@media (max-height: 480px) {
+  #hud-layer {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  .hud-status-panel {
+    padding: 5px 10px 5px 6px;
+    gap: 7px;
+  }
+  .hud-portrait {
     width: 38px;
     height: 38px;
   }
+  .hud-portrait svg {
+    width: 32px;
+    height: 32px;
+  }
   .hud-bars-col {
-    min-width: 205px;
+    min-width: 170px;
+    gap: 3px;
   }
   .bar-track {
-    width: 120px;
+    width: 102px;
+    height: 11px;
+  }
+  .bar-track.thin {
+    height: 8px;
+  }
+  .hud-ammo {
+    font-size: 12px;
+    min-width: 60px;
+  }
+  .hud-meta-row {
+    font-size: 10px;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
   }
   .minimap-wrap {
-    width: 158px;
-    height: 60px;
+    width: 138px;
+    height: 50px;
   }
-  .touch-btn.dir-btn {
-    width: 58px;
-    height: 58px;
+  .wave-banner {
+    top: 56px;
+    font-size: 12px;
+    padding: 4px 16px;
+  }
+  .mech-prompt {
+    bottom: 62px;
+    padding: 6px 14px;
+    font-size: 11px;
+  }
+  .thumbstick-base {
+    width: 92px;
+    height: 92px;
+    margin: 0 0 2px 2px;
+  }
+  .thumbstick-knob {
+    width: 36px;
+    height: 36px;
+  }
+  .controls-right {
+    gap: 8px;
+    align-items: flex-end;
+  }
+  /* Lay out FIRE and JUMP/JET side-by-side on short mobile landscape screens so nothing overflows! */
+  .action-stack {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .mech-action-col {
+    flex-direction: row;
+    gap: 6px;
+    margin-bottom: 0;
   }
   .touch-btn.flip-btn {
-    width: 78px;
-    height: 78px;
-    margin-bottom: 10px;
+    width: 68px;
+    height: 68px;
+    font-size: 9px;
+    margin-bottom: 0;
+  }
+  .touch-btn.flip-btn svg {
+    width: 18px;
+    height: 10px;
   }
   .touch-btn.fire-btn {
     width: 60px;
     height: 60px;
+    font-size: 10px;
+  }
+  .touch-btn.fire-btn svg {
+    width: 22px;
+    height: 22px;
   }
   .touch-btn.jump-btn {
-    width: 66px;
-    height: 66px;
+    width: 60px;
+    height: 60px;
+    font-size: 9.5px;
+  }
+  .touch-btn.missile-btn {
+    width: 56px;
+    height: 56px;
+    font-size: 9px;
+  }
+  .touch-btn.eject-btn {
+    width: 48px;
+    height: 28px;
+    font-size: 9px;
+  }
+}
+
+/* Ultra-short mobile browser landscape viewports (e.g. Android Chrome with top+bottom bars: ~250-340px tall) */
+@media (max-height: 350px) {
+  .minimap-wrap {
+    width: 118px;
+    height: 42px;
+  }
+  .thumbstick-base {
+    width: 80px;
+    height: 80px;
+  }
+  .thumbstick-knob {
+    width: 32px;
+    height: 32px;
+  }
+  .touch-btn.flip-btn {
+    width: 60px;
+    height: 60px;
+    font-size: 8.5px;
+  }
+  .touch-btn.fire-btn,
+  .touch-btn.jump-btn {
+    width: 54px;
+    height: 54px;
+    font-size: 9px;
+  }
+  .touch-btn.missile-btn {
+    width: 50px;
+    height: 50px;
   }
 }

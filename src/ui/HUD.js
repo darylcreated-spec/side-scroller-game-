@@ -193,6 +193,23 @@ export class HUD {
           </div>
         </div>
       </div>
+
+      <!-- Mobile Portrait Rotate-to-Landscape Overlay -->
+      <div class="rotate-overlay" id="overlay-rotate">
+        <div class="overlay-card">
+          <svg class="rotate-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="18" y="8" width="28" height="48" rx="5"/>
+            <line x1="28" y1="48" x2="36" y2="48"/>
+            <path d="M52 24 C56 30 56 38 50 44" stroke="#ffbe33"/>
+            <path d="M50 38 L50 44 L56 44" stroke="#ffbe33"/>
+          </svg>
+          <h2 class="overlay-title">ROTATE DEVICE</h2>
+          <p class="overlay-sub">ZERO-G VANGUARD is designed for horizontal landscape combat. Rotate your phone sideways or launch Fullscreen Landscape.</p>
+          <div class="overlay-actions">
+            <button class="sci-btn" id="btn-force-landscape">Enter Fullscreen Landscape</button>
+          </div>
+        </div>
+      </div>
     `;
 
     this.el = {
@@ -241,14 +258,35 @@ export class HUD {
       this.input.triggerMechToggle();
     });
 
+    // Fullscreen + Landscape Orientation Lock helper
+    const enterFullscreenLandscape = () => {
+      this.audio?.unlock();
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) {
+        Promise.resolve(req.call(el))
+          .then(() => {
+            screen.orientation?.lock?.('landscape').catch(() => {});
+          })
+          .catch(() => {});
+      } else {
+        screen.orientation?.lock?.('landscape').catch(() => {});
+      }
+    };
+
     // Fullscreen toggle
     this.container.querySelector('#btn-fullscreen').addEventListener('click', () => {
       this.audio?.unlock();
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
+        enterFullscreenLandscape();
       } else {
         document.exitFullscreen?.().catch(() => {});
       }
+    });
+
+    // Portrait overlay Force Fullscreen Landscape button
+    this.container.querySelector('#btn-force-landscape')?.addEventListener('click', () => {
+      enterFullscreenLandscape();
     });
 
     // Pause button
