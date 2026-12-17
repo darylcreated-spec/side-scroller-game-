@@ -24,6 +24,7 @@ export class InputManager {
     // Edge-triggered queues
     this._flipQueued = false;
     this._jumpPressed = false;
+    this._touchJumpPressed = false;
     this._pauseQueued = false;
     this._reloadQueued = false;
     this._mechToggleQueued = false;
@@ -142,7 +143,10 @@ export class InputManager {
 
       if (wasEmpty) {
         if (action === 'flip') this._flipQueued = true;
-        if (action === 'jump') this._jumpPressed = true;
+        if (action === 'jump') {
+          this._jumpPressed = true;
+          this._touchJumpPressed = true;
+        }
         if (action === 'missile') this._missileQueued = true;
         if (action === 'mech') this._mechToggleQueued = true;
       }
@@ -282,6 +286,12 @@ export class InputManager {
     return v;
   }
 
+  consumeTouchJumpPress() {
+    const v = this._touchJumpPressed;
+    this._touchJumpPressed = false;
+    return v;
+  }
+
   consumePause() {
     const v = this._pauseQueued;
     this._pauseQueued = false;
@@ -333,6 +343,7 @@ export class InputManager {
   clearQueued() {
     this._flipQueued = false;
     this._jumpPressed = false;
+    this._touchJumpPressed = false;
     this._reloadQueued = false;
     this._mechToggleQueued = false;
     this._missileQueued = false;

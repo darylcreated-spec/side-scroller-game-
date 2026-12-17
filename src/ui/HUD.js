@@ -90,7 +90,7 @@ export class HUD {
 
       <!-- Mech Board / Status Prompt -->
       <button class="mech-prompt hud-interactive" id="btn-mech-prompt" aria-label="Board Combat Mech">
-        [V] BOARD COMBAT MECH
+        TAP JUMP / [V] BOARD MECH
       </button>
 
       <!-- Bottom Multi-Touch Controls -->
@@ -229,6 +229,7 @@ export class HUD {
       missileBtn: this.container.querySelector('#btn-missile'),
       missileCount: this.container.querySelector('#hud-missile-count'),
       ejectBtn: this.container.querySelector('#btn-eject'),
+      jumpBtn: this.container.querySelector('#btn-jump'),
       minimap: this.container.querySelector('#minimap-canvas'),
       flipBtn: this.container.querySelector('#btn-flip'),
       stickBase: this.container.querySelector('#touch-stick-base'),
@@ -371,15 +372,23 @@ export class HUD {
     this.el.statusPanel?.classList.toggle('mech-mode', inMech);
     this.el.portrait?.classList.toggle('mech-mode', inMech);
 
-    // Mech prompt & dedicated Missile/Eject buttons
+    // Mech prompt, Jump->Board contextual button, & dedicated Missile/Eject buttons
     if (mech) {
+      const canBoardNow = mech.canBoard(player);
       if (mech.repairTimer > 0) {
         this.el.mechPrompt.textContent = `MECH REPAIRING: ${Math.ceil(mech.repairTimer)}s`;
         this.el.mechPrompt.classList.add('visible', 'repairing');
       } else {
-        this.el.mechPrompt.textContent = '[V] BOARD COMBAT MECH';
+        this.el.mechPrompt.textContent = 'TAP JUMP / [V] BOARD MECH';
         this.el.mechPrompt.classList.remove('repairing');
-        this.el.mechPrompt.classList.toggle('visible', mech.canBoard(player));
+        this.el.mechPrompt.classList.toggle('visible', canBoardNow);
+      }
+      if (this.el.jumpBtn) {
+        this.el.jumpBtn.classList.toggle('board-ready', canBoardNow);
+        const label = canBoardNow ? 'BOARD<br/>MECH' : 'JUMP /<br/>JET';
+        if (this.el.jumpBtn.innerHTML !== `<span>${label}</span>`) {
+          this.el.jumpBtn.innerHTML = `<span>${label}</span>`;
+        }
       }
       this.el.mechControls.classList.toggle('visible', inMech);
       this.el.missileCount.textContent = `MSL ${mech.missiles}`;

@@ -84,12 +84,19 @@ class ZeroGVanguardGame {
     if (this.state === 'playing' && !isMobilePortrait) {
       this.elapsedTime += dt;
 
-      // Board / Eject Combat Mech toggle (V / Enter / HUD button)
-      if (this.input.consumeMechToggle()) {
-        if (this.mech.piloted) {
-          this.mech.eject(this.player);
-        } else if (this.mech.canBoard(this.player)) {
-          this.mech.board(this.player);
+      // Board / Eject Combat Mech toggle (V / Enter / HUD button, OR Jump touch button when next to Mech!)
+      const touchJumpNearMech = !this.mech.piloted && this.mech.canBoard(this.player) && this.input.consumeTouchJumpPress();
+      if (touchJumpNearMech) {
+        this.input.consumeJumpPress(); // Don't jump on the same tap that boards the Mech
+        this.mech.board(this.player);
+      } else {
+        this.input.consumeTouchJumpPress(); // Clear unused flag
+        if (this.input.consumeMechToggle()) {
+          if (this.mech.piloted) {
+            this.mech.eject(this.player);
+          } else if (this.mech.canBoard(this.player)) {
+            this.mech.board(this.player);
+          }
         }
       }
 

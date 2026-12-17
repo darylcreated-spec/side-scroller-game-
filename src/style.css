@@ -520,6 +520,13 @@ body {
   line-height: 1.15;
 }
 
+.touch-btn.jump-btn.board-ready {
+  border-color: #ffbe33;
+  background: radial-gradient(circle, rgba(255, 185, 45, 0.34), rgba(32, 20, 6, 0.86));
+  box-shadow: 0 0 22px rgba(255, 190, 51, 0.65), inset 0 0 14px rgba(255, 190, 51, 0.25);
+  color: #fff0b8;
+}
+
 /* ==================== OVERLAYS (PAUSE / GAME OVER) ==================== */
 .hud-overlay {
   position: absolute;
