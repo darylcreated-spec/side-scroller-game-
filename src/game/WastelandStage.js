@@ -24,14 +24,8 @@ export class WastelandStage {
     };
     this.goalX = 282;
 
-    // 5 jumpable broken-highway chasms (8-9 units wide, cleanly jumpable with Tanker thrusters)
-    this.pits = [
-      { x1: 42, x2: 50 },
-      { x1: 92, x2: 100.5 },
-      { x1: 144, x2: 153 },
-      { x1: 196, x2: 205 },
-      { x1: 240, x2: 249 }
-    ];
+    // Continuous uninterrupted wasteland highway all the way to the Orbital Airlock Gate
+    this.pits = [];
 
     // Compatible interface with WeaponSystem & HUD minimap
     this.platforms = [];
@@ -72,6 +66,8 @@ export class WastelandStage {
       barricade: texLoader.load('/assets/sprites/wasteland_barricade.png'),
       hazard: texLoader.load('/assets/sprites/wasteland_hazard.png'),
       barrel: texLoader.load('/assets/sprites/wasteland_barrel.png'),
+      megaCannon: texLoader.load('/assets/sprites/wasteland_mega_cannon.png'),
+      gunship: texLoader.load('/assets/sprites/wasteland_gunship.png'),
       hound: loadStrip('hound', '/assets/sprites/robo_hound.png'),
       android: loadStrip('android', '/assets/sprites/trooper_walk.png'),
       spider: loadStrip('spider', '/assets/sprites/spider_crawl.png'),
@@ -84,7 +80,7 @@ export class WastelandStage {
     this._textures.bg.wrapT = THREE.ClampToEdgeWrapping;
     this._textures.bg.repeat.set(1, 0.72);
     this._textures.bg.offset.set(0, 0.28);
-    for (const k of ['barricade', 'hazard', 'barrel']) {
+    for (const k of ['barricade', 'hazard', 'barrel', 'megaCannon', 'gunship']) {
       this._textures[k].colorSpace = THREE.SRGBColorSpace;
       this._textures[k].minFilter = THREE.LinearMipmapLinearFilter;
       this._textures[k].magFilter = THREE.LinearFilter;
@@ -421,15 +417,27 @@ export class WastelandStage {
       this._spawnSpikeTrap(px);
     }
 
-    // Mechanised Creatures & Aerial Interceptors flanking between checkpoints and over chasms
+    // Heavy Siege Mega-Cannon Turret strongholds along the continuous wasteland highway!
+    const megaCannonXs = [54, 140, 208, 269];
+    for (const mx of megaCannonXs) {
+      this._spawnMegaCannon(mx);
+    }
+
+    // Heavy Assault Gunship Drones swooping in from above with twin-burst plasma barrages
+    const gunshipXs = [40, 92, 152, 198, 246, 275];
+    for (const gx of gunshipXs) {
+      this._spawnGunship(gx, 4.9 + (gx % 3) * 0.65);
+    }
+
+    // Mechanised Creatures & Aerial Scout Drones flanking between checkpoints
     const houndXs = [21, 64, 114, 166, 218, 259];
     for (const hx of houndXs) this._spawnRoboHound(hx);
 
-    const spiderXs = [82, 134, 186, 271];
+    const spiderXs = [82, 134, 186, 252];
     for (const sx of spiderXs) this._spawnWastelandSpider(sx);
 
-    const droneXs = [46, 96, 148, 200, 245, 274];
-    for (const dx of droneXs) this._spawnWastelandDrone(dx, 4.4 + Math.random() * 1.8);
+    const droneXs = [32, 76, 126, 178, 232, 266];
+    for (const dx of droneXs) this._spawnWastelandDrone(dx, 4.2 + Math.random() * 1.6);
   }
 
   _createMiniHpBar() {
@@ -646,6 +654,111 @@ export class WastelandStage {
       phase: Math.random() * Math.PI * 2,
       animTime: Math.random() * 4,
       fireTimer: 0.7 + Math.random() * 0.55,
+      bounceCooldown: 0,
+      hitFlashTimer: 0,
+      alive: true
+    });
+  }
+
+  _spawnMegaCannon(x) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._textures.megaCannon,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 2.31), mat);
+    plane.position.set(0, 0.04, 0.2);
+    g.add(plane);
+
+    // Telegraphed glowing crimson-amber charge-up flare at the siege barrel muzzle
+    const chargeTex = TextureFactory.createStarburstSprite('#ffffff', '#ff3b30', 'rgba(255,40,20,0)');
+    const chargeSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: chargeTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    chargeSprite.position.set(-1.65, 0.85, 0.26);
+    chargeSprite.scale.set(0.1, 0.1, 1);
+    chargeSprite.visible = false;
+    g.add(chargeSprite);
+
+    g.userData = { spriteMat: mat, spriteMesh: plane, chargeSprite };
+    g.position.set(x, 1.15, 0.2);
+    this.group.add(g);
+
+    this.enemies.push({
+      type: 'megaCannon',
+      mesh: g,
+      hpBarGroup: this._createMiniHpBar(),
+      x,
+      y: 1.15,
+      vx: 0,
+      radius: 1.45,
+      hp: 165,
+      maxHp: 165,
+      scoreValue: 400,
+      fireTimer: 1.5 + Math.random() * 0.5,
+      chargeTimer: 0,
+      recoil: 0,
+      bounceCooldown: 0,
+      hitFlashTimer: 0,
+      alive: true
+    });
+  }
+
+  _spawnGunship(x, y) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._textures.gunship,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.6), mat);
+    plane.position.z = 0.22;
+    g.add(plane);
+
+    // Pulsing VTOL thruster glow beneath the gunship
+    const glowTex = TextureFactory.createGlowSprite();
+    const vtolGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: '#ff6e38',
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    vtolGlow.position.set(0.15, -0.78, 0.18);
+    vtolGlow.scale.set(1.5, 0.65, 1);
+    g.add(vtolGlow);
+
+    g.userData = { spriteMat: mat, vtolGlow };
+    g.position.set(x, y, 0.22);
+    this.group.add(g);
+
+    this.enemies.push({
+      type: 'gunship',
+      mesh: g,
+      hpBarGroup: this._createMiniHpBar(),
+      x,
+      y,
+      baseY: y,
+      vx: -4.2,
+      radius: 1.12,
+      hp: 95,
+      maxHp: 95,
+      scoreValue: 260,
+      phase: Math.random() * Math.PI * 2,
+      fireTimer: 0.9 + Math.random() * 0.5,
+      burstLeft: 0,
+      burstDelay: 0,
       bounceCooldown: 0,
       hitFlashTimer: 0,
       alive: true
@@ -951,6 +1064,77 @@ export class WastelandStage {
             weaponSystem.spawnSparks(e.x, e.y, '#ff4d6d', 5);
             this.audio?.playEnemyLaser();
             e.fireTimer = 1.5 + Math.random() * 0.4;
+          }
+        } else if (e.type === 'megaCannon') {
+          // Imposing fortified siege turret: telegraphs a bright crimson charge-up, then fires a 3-bolt siege barrage!
+          const facingSign = dx <= 0 ? -1 : 1;
+          e.mesh.rotation.y = dx <= 0 ? 0 : Math.PI;
+          e.recoil += (0 - e.recoil) * Math.min(1, dt * 10);
+          if (e.mesh.userData?.spriteMesh) {
+            e.mesh.userData.spriteMesh.position.x = e.recoil;
+          }
+
+          const chargeSprite = e.mesh.userData?.chargeSprite;
+          if (e.chargeTimer > 0) {
+            e.chargeTimer -= dt;
+            if (chargeSprite) {
+              chargeSprite.visible = true;
+              const prog = 1 - Math.max(0, e.chargeTimer / 0.55);
+              const sc = 0.6 + prog * 1.65;
+              chargeSprite.scale.set(sc, sc, 1);
+              chargeSprite.material.rotation = elapsedTime * 10;
+            }
+            if (e.chargeTimer <= 0 && tanker.health > 0) {
+              if (chargeSprite) chargeSprite.visible = false;
+              const mx = e.x + facingSign * 1.65;
+              const my = e.y + 0.85;
+              // 3-bolt heavy siege plasma fan (center heavy shell + 2 angled flank bolts)
+              weaponSystem.fireEnemyBolt(mx, my, dx, dy, 17.5, 18);
+              weaponSystem.fireEnemyBolt(mx, my, dx, dy + 2.4, 15.5, 12);
+              weaponSystem.fireEnemyBolt(mx, my, dx, dy - 1.6, 15.5, 12);
+              weaponSystem.spawnSparks(mx, my, '#ff6a2b', 10);
+              this.audio?.playExplosion();
+              e.recoil = 0.35;
+              e.fireTimer = 2.4 + Math.random() * 0.5;
+            }
+          } else {
+            if (chargeSprite) chargeSprite.visible = false;
+            e.fireTimer -= dt;
+            if (e.fireTimer <= 0 && dist < 28 && tanker.health > 0) {
+              e.chargeTimer = 0.55;
+            }
+          }
+        } else if (e.type === 'gunship') {
+          // Heavy Assault Gunship Drone: swooping strafing runs + rapid 2-round red plasma bursts!
+          const desiredX = tanker.x + (dx <= 0 ? 9.5 : -9.5);
+          e.vx += (Math.sign(desiredX - e.x) * 5.2 - e.vx) * Math.min(1, dt * 1.8);
+          e.x += e.vx * dt;
+          e.y = e.baseY + Math.sin(elapsedTime * 2.1 + e.phase) * 0.95;
+          e.mesh.position.set(e.x, e.y, 0.22);
+          e.mesh.rotation.y = dx <= 0 ? 0 : Math.PI;
+          e.mesh.rotation.z = -e.vx * 0.035;
+          if (e.mesh.userData?.vtolGlow) {
+            e.mesh.userData.vtolGlow.material.opacity = 0.55 + Math.sin(elapsedTime * 24) * 0.22;
+          }
+
+          if (e.burstLeft > 0) {
+            e.burstDelay -= dt;
+            if (e.burstDelay <= 0 && tanker.health > 0) {
+              e.burstLeft -= 1;
+              e.burstDelay = 0.2;
+              const fx = e.x + (dx <= 0 ? -0.9 : 0.9);
+              const fy = e.y - 0.3;
+              weaponSystem.fireEnemyBolt(fx, fy, dx, dy, 16.0, 13);
+              weaponSystem.spawnSparks(fx, fy, '#ff4d6d', 6);
+              this.audio?.playEnemyLaser();
+            }
+          } else {
+            e.fireTimer -= dt;
+            if (e.fireTimer <= 0 && dist < 27 && tanker.health > 0) {
+              e.burstLeft = 2;
+              e.burstDelay = 0;
+              e.fireTimer = 1.85 + Math.random() * 0.45;
+            }
           }
         }
       }
