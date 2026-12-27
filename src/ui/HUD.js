@@ -154,17 +154,16 @@ export class HUD {
           <p class="overlay-sub">ZERO-G VANGUARD // TACTICAL LINK STANDBY</p>
           <div class="overlay-actions">
             <button class="sci-btn" id="btn-resume">Resume Mission</button>
+            <button class="sci-btn secondary" id="btn-switch-stage">Skip to Stage 2: Orbital Station</button>
             <button class="sci-btn secondary" id="btn-mute">Audio: ON</button>
-            <button class="sci-btn secondary" id="btn-pause-restart">Restart Sector</button>
+            <button class="sci-btn secondary" id="btn-pause-restart">Restart Stage</button>
           </div>
-          <div class="key-hints">
-            <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Move &nbsp;•&nbsp;
-            <kbd>S</kbd>/<kbd>↓</kbd> Crouch &nbsp;•&nbsp;
-            <kbd>W</kbd>/<kbd>Space</kbd> Jump / Jet<br/>
-            <kbd>Shift</kbd>/<kbd>E</kbd>/<kbd>G</kbd> Gravity Flip &nbsp;•&nbsp;
-            <kbd>J</kbd>/<kbd>F</kbd>/Click Fire &nbsp;•&nbsp; <kbd>R</kbd> Reload<br/>
-            <kbd>V</kbd>/<kbd>Enter</kbd> Board/Eject Mech &nbsp;•&nbsp;
-            <kbd>Q</kbd>/<kbd>M</kbd>/Right-Click Missiles
+          <div class="key-hints" id="pause-key-hints">
+            <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Drive &nbsp;•&nbsp;
+            <kbd>W</kbd>/<kbd>Space</kbd> Thruster Jump<br/>
+            <kbd>Shift</kbd>/<kbd>E</kbd>/<kbd>G</kbd> Ram Shield Boost &nbsp;•&nbsp;
+            <kbd>J</kbd>/<kbd>F</kbd>/Click Plasma Cannon<br/>
+            <kbd>Q</kbd>/<kbd>M</kbd>/Right-Click Homing Missiles
           </div>
         </div>
       </div>
@@ -173,7 +172,7 @@ export class HUD {
       <div class="hud-overlay" id="overlay-gameover">
         <div class="overlay-card">
           <h2 class="overlay-title danger">VANGUARD DOWN</h2>
-          <p class="overlay-sub">Hull integrity breached in Anti-Grav Sector.</p>
+          <p class="overlay-sub" id="go-sub">Tanker hull breached in the Desolate Wasteland.</p>
           <div class="overlay-stats">
             <div class="stat-item">
               <span class="stat-label">Score</span>
@@ -235,7 +234,10 @@ export class HUD {
       stickBase: this.container.querySelector('#touch-stick-base'),
       stickKnob: this.container.querySelector('#touch-stick-knob'),
       pauseOverlay: this.container.querySelector('#overlay-pause'),
+      pauseKeyHints: this.container.querySelector('#pause-key-hints'),
+      switchStageBtn: this.container.querySelector('#btn-switch-stage'),
       gameoverOverlay: this.container.querySelector('#overlay-gameover'),
+      goSub: this.container.querySelector('#go-sub'),
       muteBtn: this.container.querySelector('#btn-mute'),
       goScore: this.container.querySelector('#go-score'),
       goWave: this.container.querySelector('#go-wave'),
@@ -301,6 +303,10 @@ export class HUD {
       this.callbacks.onTogglePause?.();
     });
 
+    this.el.switchStageBtn?.addEventListener('click', () => {
+      this.callbacks.onSwitchStage?.();
+    });
+
     this.el.muteBtn.addEventListener('click', () => {
       const muted = this.audio.toggleMute();
       this.el.muteBtn.textContent = `Audio: ${muted ? 'OFF' : 'ON'}`;
@@ -315,21 +321,112 @@ export class HUD {
     });
   }
 
-  setPaused(isPaused) {
+  setPaused(isPaused, stageNum = 1) {
     this.el.pauseOverlay.classList.toggle('open', isPaused);
+    if (this.el.switchStageBtn) {
+      this.el.switchStageBtn.textContent =
+        stageNum === 1 ? 'Skip to Stage 2: Orbital Station' : 'Play Stage 1: Wasteland Tanker';
+    }
+    if (this.el.pauseKeyHints) {
+      this.el.pauseKeyHints.innerHTML =
+        stageNum === 1
+          ? `<kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Drive &nbsp;•&nbsp;
+            <kbd>W</kbd>/<kbd>Space</kbd> Thruster Jump<br/>
+            <kbd>Shift</kbd>/<kbd>E</kbd>/<kbd>G</kbd> Ram Shield Boost &nbsp;•&nbsp;
+            <kbd>J</kbd>/<kbd>F</kbd>/Click Plasma Cannon<br/>
+            <kbd>Q</kbd>/<kbd>M</kbd>/Right-Click Homing Missiles`
+          : `<kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Move &nbsp;•&nbsp;
+            <kbd>S</kbd>/<kbd>↓</kbd> Crouch &nbsp;•&nbsp;
+            <kbd>W</kbd>/<kbd>Space</kbd> Jump / Jet<br/>
+            <kbd>Shift</kbd>/<kbd>E</kbd>/<kbd>G</kbd> Gravity Flip &nbsp;•&nbsp;
+            <kbd>J</kbd>/<kbd>F</kbd>/Click Fire &nbsp;•&nbsp; <kbd>R</kbd> Reload<br/>
+            <kbd>V</kbd>/<kbd>Enter</kbd> Board/Eject Mech &nbsp;•&nbsp;
+            <kbd>Q</kbd>/<kbd>M</kbd>/Right-Click Missiles`;
+    }
   }
 
-  setGameOver(isOver, score = 0, wave = 1, kills = 0) {
+  setGameOver(isOver, score = 0, wave = 1, kills = 0, stageNum = 1) {
     this.el.gameoverOverlay.classList.toggle('open', isOver);
     if (isOver) {
+      if (this.el.goSub) {
+        this.el.goSub.textContent =
+          stageNum === 1
+            ? 'Tanker hull breached in the Desolate Wasteland.'
+            : 'Hull integrity breached in Anti-Grav Sector.';
+      }
       this.el.goScore.textContent = String(score);
       this.el.goWave.textContent = String(wave);
       this.el.goKills.textContent = String(kills);
     }
   }
 
+  updateStage1(tanker, wasteland) {
+    // Hull bar
+    const hpPct = Math.max(0, Math.min(100, (tanker.health / tanker.maxHealth) * 100));
+    this.el.healthBar.style.width = `${hpPct}%`;
+    this.el.healthBar.classList.remove('mech-armor');
+    this.el.healthBar.classList.toggle('low', hpPct < 30);
+
+    // G-DRIVE Ram-Boost bar
+    const gdPct = Math.round(Math.max(0, Math.min(100, (tanker.gDrive / tanker.maxGDrive) * 100)));
+    this.el.gdriveBar.style.width = `${gdPct}%`;
+    this.el.gdriveText.textContent = tanker.boostActive
+      ? `RAM SHIELD ACTIVE: ${gdPct}%`
+      : `TANKER G-DRIVE: ${gdPct}%`;
+
+    // Relabel Flip button to RAM SHIELD in Stage 1
+    this.el.flipBtn.classList.toggle('disabled', tanker.gDrive < 22 && !tanker.boostActive);
+    this.el.flipBtn.setAttribute('aria-label', 'Ram Shield Boost');
+    const flipLabel = this.el.flipBtn.querySelector('span');
+    if (flipLabel && flipLabel.innerHTML !== 'RAM<br>SHIELD') {
+      flipLabel.innerHTML = 'RAM<br/>SHIELD';
+    }
+
+    // Weapons readout & missile button (hide Eject in Stage 1)
+    this.el.ammoText.textContent = `CANNON ∞ | M:${tanker.missiles}`;
+    this.el.ammoBox.classList.remove('reloading');
+    this.el.mechPrompt.classList.remove('visible', 'repairing');
+    this.el.mechControls.classList.add('visible');
+    this.el.ejectBtn.style.display = 'none';
+    this.el.missileCount.textContent = `MSL ${tanker.missiles}`;
+    this.el.missileBtn.classList.toggle('disabled', tanker.missiles <= 0);
+
+    if (this.el.jumpBtn) {
+      this.el.jumpBtn.classList.remove('board-ready');
+      if (this.el.jumpBtn.innerHTML !== '<span>JUMP /<br/>JET</span>') {
+        this.el.jumpBtn.innerHTML = '<span>JUMP /<br/>JET</span>';
+      }
+    }
+
+    if (this.el.damageVignette) {
+      this.el.damageVignette.style.opacity = String(((tanker.damageFlash || 0) * 0.72).toFixed(3));
+    }
+    this.el.statusPanel?.classList.remove('mech-mode');
+    this.el.portrait?.classList.remove('mech-mode');
+
+    // Score & Stage 1 progress to Orbital Airlock
+    this.el.scoreVal.textContent = String(wasteland.score);
+    const pct = Math.max(0, Math.min(100, Math.round((tanker.x / wasteland.goalX) * 100)));
+    this.el.waveTag.textContent = `STAGE 1 • ${pct}% TO GATE`;
+
+    if (wasteland.waveBannerTimer > 0) {
+      this.el.waveBanner.textContent = wasteland.waveBannerText;
+      this.el.waveBanner.classList.add('visible');
+    } else {
+      this.el.waveBanner.classList.remove('visible');
+    }
+
+    this._drawMinimap(tanker, wasteland, wasteland, null);
+  }
+
   update(player, enemyManager, level, mech = null) {
     const inMech = Boolean(mech && mech.piloted);
+    this.el.ejectBtn.style.display = '';
+    this.el.flipBtn.setAttribute('aria-label', 'Gravity Flip');
+    const flipLabel = this.el.flipBtn.querySelector('span');
+    if (flipLabel && flipLabel.innerHTML !== 'GRAVITY<br>FLIP') {
+      flipLabel.innerHTML = 'GRAVITY<br/>FLIP';
+    }
 
     // Health bar (shows Mech Armor in amber when piloting Mech, or Vanguard HP in green on foot)
     if (inMech) {
@@ -462,6 +559,22 @@ export class HUD {
       ctx.beginPath();
       ctx.arc(mapX(e.x), mapY(e.y), 2.8, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Stage 1 Orbital Airlock Gate beacon on minimap (bright cyan goal bar)
+    if (typeof level.goalX === 'number') {
+      const gx = mapX(level.goalX);
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillRect(gx - 2, 13, 4, h - 24);
+    }
+
+    // Stage 1 Wasteland Obstacles (orange bars)
+    if (Array.isArray(level.obstacles)) {
+      ctx.fillStyle = '#ff7b29';
+      for (const o of level.obstacles) {
+        if (!o.alive) continue;
+        ctx.fillRect(mapX(o.x) - 1.5, h - 16, 3, 5);
+      }
     }
 
     // Parked Combat Mech marker (bright gold diamond)

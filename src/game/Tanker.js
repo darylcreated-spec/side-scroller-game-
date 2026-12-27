@@ -1,0 +1,376 @@
+import * as THREE from 'three';
+import { TextureFactory } from './TextureFactory.js';
+
+/**
+ * Player-controlled New-Age Armored Battle Tanker for Stage 1 (Wasteland Assault).
+ * Features heavy suspension pitch/rumble, underside jump-thrusters, G-DRIVE Ram-Shield Boost,
+ * rapid-fire roof plasma cannon, and rear 4-tube homing missile launcher.
+ */
+export class Tanker {
+  constructor(scene, audioManager, sceneManager) {
+    this.scene = scene;
+    this.audio = audioManager;
+    this.sceneManager = sceneManager;
+
+    this.width = 4.2;
+    this.height = 2.35;
+    this.halfW = this.width * 0.5;
+    this.halfH = this.height * 0.5;
+
+    this.x = 0;
+    this.y = this.halfH;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1;
+    this.gravityDir = 1;
+    this.grounded = true;
+
+    this.maxHealth = 200;
+    this.health = 200;
+    this.maxGDrive = 100;
+    this.gDrive = 100;
+    this.flipCost = 20;
+
+    // Roof plasma cannon & rear homing missile rack
+    this.maxAmmo = 40;
+    this.ammo = 40;
+    this.reloading = false;
+    this.fireCooldown = 0;
+    this.muzzleTimer = 0;
+
+    this.maxMissiles = 6;
+    this.missiles = 6;
+    this.missileCooldown = 0;
+    this.missileRegenTimer = 0;
+    this.salvoRemaining = 0;
+    this.salvoDelay = 0;
+    this.missileFlashTimer = 0;
+
+    this.boostActive = false;
+    this.jetFuel = 1.0;
+    this.isJetpacking = false;
+    this.invulnTimer = 0;
+    this.damageFlash = 0;
+    this.pitch = 0;
+    this.recoilOffset = 0;
+    this.wheelDist = 0;
+
+    this.root = new THREE.Group();
+    this.root.visible = false;
+    this.scene.add(this.root);
+
+    this.modelPivot = new THREE.Group();
+    this.root.add(this.modelPivot);
+
+    this._buildVisuals();
+  }
+
+  _buildVisuals() {
+    const texLoader = new THREE.TextureLoader();
+    const tex = texLoader.load('/assets/sprites/tanker.png');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    this.spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.8), mat);
+    // Boots/tires rest cleanly on top of floorY = 0
+    this.spriteMesh.position.set(0, 0.24, 0);
+    this.modelPivot.add(this.spriteMesh);
+
+    // G-DRIVE Ram-Boost Energy Shield bubble
+    const shieldGeo = new THREE.RingGeometry(2.15, 2.55, 32);
+    this.shieldMesh = new THREE.Mesh(
+      shieldGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#00f0ff',
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    this.shieldMesh.scale.set(1.25, 0.72, 1);
+    this.shieldMesh.position.set(0.15, 0.15, 0.08);
+    this.shieldMesh.visible = false;
+    this.modelPivot.add(this.shieldMesh);
+
+    // Twin underside thruster cones for jumping over wasteland obstacles
+    const jetMat = new THREE.MeshBasicMaterial({
+      color: '#4deeff',
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.jetFlames = [];
+    for (const jx of [-1.2, 1.05]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.05, 8), jetMat);
+      cone.rotation.x = Math.PI;
+      cone.position.set(jx, -1.15, -0.02);
+      cone.visible = false;
+      this.modelPivot.add(cone);
+      this.jetFlames.push(cone);
+    }
+
+    // Roof plasma cannon muzzle flash sprite
+    const flashTex = TextureFactory.createStarburstSprite('#ffffff', '#4df4ff', 'rgba(0,180,255,0)');
+    this.muzzleSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: flashTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    this.muzzleSprite.position.set(1.92, 1.18, 0.08);
+    this.muzzleSprite.scale.set(1.55, 1.55, 1);
+    this.muzzleSprite.visible = false;
+    this.modelPivot.add(this.muzzleSprite);
+
+    // Rear missile rack launch flash sprite
+    const mslTex = TextureFactory.createStarburstSprite('#ffffff', '#ff5233', 'rgba(255,60,20,0)');
+    this.missileFlashSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: mslTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    this.missileFlashSprite.position.set(-1.1, 1.32, 0.08);
+    this.missileFlashSprite.scale.set(1.35, 1.35, 1);
+    this.missileFlashSprite.visible = false;
+    this.modelPivot.add(this.missileFlashSprite);
+
+    this.muzzleLight = new THREE.PointLight('#00e5ff', 0, 12, 1.4);
+    this.muzzleLight.position.set(1.8, 1.2, 0.6);
+    this.modelPivot.add(this.muzzleLight);
+  }
+
+  setVisible(visible) {
+    this.root.visible = visible;
+  }
+
+  reset() {
+    this.x = 0;
+    this.y = this.halfH;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1;
+    this.grounded = true;
+    this.health = this.maxHealth;
+    this.gDrive = this.maxGDrive;
+    this.missiles = this.maxMissiles;
+    this.missileCooldown = 0;
+    this.missileRegenTimer = 0;
+    this.salvoRemaining = 0;
+    this.fireCooldown = 0;
+    this.muzzleTimer = 0;
+    this.missileFlashTimer = 0;
+    this.boostActive = false;
+    this.jetFuel = 1.0;
+    this.isJetpacking = false;
+    this.invulnTimer = 0;
+    this.damageFlash = 0;
+    this.pitch = 0;
+    this.recoilOffset = 0;
+    this.root.position.set(this.x, this.y, 0.42);
+    this.modelPivot.rotation.set(0, 0, 0);
+  }
+
+  takeDamage(amount) {
+    if (this.invulnTimer > 0 || this.health <= 0 || this.boostActive) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.invulnTimer = 0.55;
+    this.damageFlash = 0.9;
+    this.audio?.playPlayerDamage();
+    return true;
+  }
+
+  heal(amount) {
+    this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  addGDrive(amount) {
+    this.gDrive = Math.min(this.maxGDrive, this.gDrive + amount);
+  }
+
+  update(dt, elapsedTime, input, stage, weaponSystem) {
+    if (this.health <= 0) return;
+
+    const bounds = stage.bounds;
+    if (this.fireCooldown > 0) this.fireCooldown -= dt;
+    if (this.missileCooldown > 0) this.missileCooldown -= dt;
+    if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - dt * 3.5);
+
+    // Auto-recharge rear missile pod
+    if (this.missiles < this.maxMissiles) {
+      this.missileRegenTimer += dt;
+      if (this.missileRegenTimer >= 2.2) {
+        this.missileRegenTimer = 0;
+        this.missiles += 1;
+      }
+    }
+
+    // G-DRIVE Ram-Boost & Energy Shield (Shift / E / G / Cyan Boost button)
+    if (input.consumeFlip() && this.gDrive >= 22) {
+      this.boostActive = !this.boostActive;
+      if (this.boostActive) {
+        this.audio?.playGravityFlip(true);
+        this.sceneManager?.addShake(0.2);
+      }
+    }
+    if (this.boostActive) {
+      this.gDrive = Math.max(0, this.gDrive - dt * 34);
+      if (this.gDrive <= 1) this.boostActive = false;
+    } else {
+      this.gDrive = Math.min(this.maxGDrive, this.gDrive + dt * 15);
+    }
+
+    // Driving horizontal acceleration (supports both forward & reverse)
+    const move = input.moveX;
+    const baseSpeed = move >= 0 ? 11.8 : 8.5;
+    const topSpeed = this.boostActive ? baseSpeed * 1.55 : baseSpeed;
+    const targetVx = move * topSpeed;
+    const accel = this.grounded ? (Math.abs(move) > 0.1 ? 26 : 22) : 14;
+    this.vx += (targetVx - this.vx) * Math.min(1, accel * dt);
+    if (Math.abs(move) < 0.05 && Math.abs(this.vx) < 0.2) this.vx = 0;
+    if (Math.abs(move) > 0.12) {
+      this.facing = move > 0 ? 1 : -1;
+    }
+
+    // Underside Jump-Thrusters to leap over wasteland barricades & spike traps
+    const jumpPressed = input.consumeJumpPress();
+    this.isJetpacking = false;
+    if ((jumpPressed || (input.jumpHeld && this.grounded)) && this.grounded) {
+      this.vy = 13.8;
+      this.grounded = false;
+      this.audio?.playJump();
+      this.pitch = 0.14;
+    } else if (!this.grounded && input.jumpHeld && this.jetFuel > 0 && this.gDrive > 2) {
+      this.vy += 36.0 * dt;
+      if (this.vy > 7.5) this.vy = 7.5;
+      this.jetFuel = Math.max(0, this.jetFuel - dt * 1.25);
+      this.gDrive = Math.max(0, this.gDrive - dt * 18);
+      this.isJetpacking = true;
+      this.audio?.playJetpackHum();
+    }
+    if (this.grounded) {
+      this.jetFuel = Math.min(1.0, this.jetFuel + dt * 2.5);
+    }
+
+    // Gravity & Floor integration
+    this.vy -= 25.5 * dt;
+    this.vy = Math.max(-20, Math.min(18, this.vy));
+
+    this.x += this.vx * dt;
+    this.x = Math.max(bounds.minX + 2.2, Math.min(bounds.maxX - 2.2, this.x));
+
+    this.y += this.vy * dt;
+    const wasGrounded = this.grounded;
+    this.grounded = false;
+
+    if (this.y - this.halfH <= bounds.floorY) {
+      if (!wasGrounded && this.vy < -6) {
+        this.pitch = -0.09; // Suspension compression on landing
+        this.sceneManager?.addShake(0.14);
+      }
+      this.y = bounds.floorY + this.halfH;
+      this.vy = 0;
+      this.grounded = true;
+    }
+
+    // 1. Rapid-Fire Roof Plasma Cannon (infinite vehicle generator!)
+    if (input.fireHeld && this.fireCooldown <= 0) {
+      const muzzleX = this.x + this.facing * 2.05;
+      const muzzleY = this.y + 1.12;
+      const spreadY = (Math.random() - 0.5) * 0.7;
+      weaponSystem.firePlayerBolt(muzzleX, muzzleY, this.facing, spreadY, 34.0, 24);
+      this.fireCooldown = 0.11;
+      this.muzzleTimer = 0.055;
+      this.recoilOffset = 0.11;
+      this.audio?.playPlasma();
+      this.sceneManager?.addShake(0.05);
+    }
+
+    // 2. Rear 4-Tube Homing Missile Salvo (Q / M / Right-Click / MSL button)
+    if ((input.consumeMissile() || input.missileHeld) && this.missileCooldown <= 0 && this.missiles > 0) {
+      this.salvoRemaining = Math.min(2, this.missiles);
+      this.salvoDelay = 0;
+      this.missileCooldown = 0.7;
+    }
+    if (this.salvoRemaining > 0) {
+      this.salvoDelay -= dt;
+      if (this.salvoDelay <= 0 && this.missiles > 0) {
+        this.missiles -= 1;
+        this.salvoRemaining -= 1;
+        this.salvoDelay = 0.14;
+        const lx = this.x - this.facing * 1.05;
+        const ly = this.y + 1.32;
+        weaponSystem.fireMechMissile(lx, ly, this.facing, 2.2 + Math.random() * 1.2, stage);
+        this.missileFlashTimer = 0.14;
+        this.audio?.playMissileLaunch();
+        this.sceneManager?.addShake(0.16);
+      }
+    }
+
+    // Suspension pitch, highway rumble & recoil animation
+    const targetPitch = this.grounded
+      ? Math.sin(elapsedTime * 16) * (Math.abs(this.vx) > 0.8 ? 0.018 : 0.004)
+      : Math.max(-0.14, Math.min(0.16, this.vy * 0.014));
+    this.pitch += (targetPitch - this.pitch) * Math.min(1, dt * 10);
+    this.recoilOffset += (0 - this.recoilOffset) * Math.min(1, dt * 18);
+
+    this.spriteMesh.position.x = -this.recoilOffset;
+    this.modelPivot.rotation.z = this.pitch;
+    this.modelPivot.rotation.y = this.facing === 1 ? 0 : Math.PI;
+    this.root.position.set(this.x, this.y, 0.42);
+
+    // Visual VFX updates
+    this.shieldMesh.visible = this.boostActive;
+    if (this.boostActive) {
+      this.shieldMesh.material.opacity = 0.35 + Math.sin(elapsedTime * 18) * 0.15;
+    }
+
+    for (const cone of this.jetFlames) {
+      cone.visible = this.isJetpacking || (!this.grounded && this.vy > 1.2);
+      if (cone.visible) {
+        cone.scale.set(1, 0.85 + Math.random() * 0.6, 1);
+      }
+    }
+
+    if (this.muzzleTimer > 0) {
+      this.muzzleTimer -= dt;
+      this.muzzleLight.intensity = 4.0;
+      this.muzzleSprite.visible = true;
+      const s = 1.25 + Math.random() * 0.5;
+      this.muzzleSprite.scale.set(s, s, 1);
+      this.muzzleSprite.material.rotation = Math.random() * Math.PI;
+    } else {
+      this.muzzleLight.intensity = 0;
+      this.muzzleSprite.visible = false;
+    }
+
+    if (this.missileFlashTimer > 0) {
+      this.missileFlashTimer -= dt;
+      this.missileFlashSprite.visible = true;
+    } else {
+      this.missileFlashSprite.visible = false;
+    }
+
+    // Invulnerability blink
+    if (this.invulnTimer > 0) {
+      this.root.visible = Math.floor(this.invulnTimer * 24) % 2 === 0;
+    } else {
+      this.root.visible = true;
+    }
+  }
+}

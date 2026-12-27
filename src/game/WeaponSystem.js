@@ -436,13 +436,23 @@ export class WeaponSystem {
   update(dt, level, player, enemyManager, mech = null) {
     const bounds = level.bounds;
 
-    // Live Missile Target Lock-On Reticle when piloting Mech with missiles ready
+    // Live Missile Target Lock-On Reticle when piloting Mech OR Stage 1 Battle Tanker with missiles ready
     if (this.lockReticle) {
-      if (mech && mech.piloted && mech.missiles > 0 && enemyManager && enemyManager.enemies.length > 0) {
-        const lockTarget = this._acquireMissileTarget(mech.x, mech.y, mech.facing, enemyManager);
-        if (lockTarget && Math.hypot(lockTarget.x - mech.x, lockTarget.y - mech.y) < 28) {
+      const missileBearer =
+        mech && mech.piloted && mech.missiles > 0
+          ? mech
+          : player && typeof player.missiles === 'number' && player.missiles > 0
+            ? player
+            : null;
+      if (missileBearer && enemyManager && enemyManager.enemies.length > 0) {
+        const lockTarget = this._acquireMissileTarget(
+          missileBearer.x,
+          missileBearer.y,
+          missileBearer.facing,
+          enemyManager
+        );
+        if (lockTarget && Math.hypot(lockTarget.x - missileBearer.x, lockTarget.y - missileBearer.y) < 28) {
           this.lockReticle.visible = true;
-          // Place lock reticle at the enemy's depth so it never draws over the Mech's foreground torso
           const retZ = lockTarget.type === 'spider' ? -0.1 : 0.24;
           this.lockReticle.position.set(lockTarget.x, lockTarget.y, retZ);
           this.lockReticle.material.rotation += dt * 2.2;
