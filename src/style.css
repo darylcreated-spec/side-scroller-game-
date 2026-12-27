@@ -671,6 +671,21 @@ body {
   .rotate-overlay {
     display: flex;
   }
+
+  /* Hardware-accelerated Forced Landscape Fallback for iOS Safari / OS Portrait-Locked Android browsers */
+  body.force-landscape-fallback #game-root {
+    width: 100dvh;
+    height: 100dvw;
+    top: 0;
+    left: 100dvw;
+    right: auto;
+    bottom: auto;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+  body.force-landscape-fallback .rotate-overlay {
+    display: none !important;
+  }
 }
 
 .rotate-icon {

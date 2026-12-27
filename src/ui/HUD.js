@@ -252,7 +252,7 @@ export class HUD {
       this.input.triggerMechToggle();
     });
 
-    // Fullscreen + Landscape Orientation Lock helper (with navigationUI: 'hide' for mobile browsers)
+    // Fullscreen + Landscape Orientation Lock helper with guaranteed CSS Forced-Landscape fallback
     const isMobileTouch =
       window.matchMedia?.('(pointer: coarse)')?.matches ||
       navigator.maxTouchPoints > 0 ||
@@ -263,6 +263,32 @@ export class HUD {
       window.navigator?.standalone === true;
     let userExitedFullscreen = false;
 
+    const lockNativeLandscapeOrFallback = () => {
+      const tryFallbackIfStillPortrait = () => {
+        if (window.innerHeight > window.innerWidth) {
+          document.body.classList.add('force-landscape-fallback');
+        } else {
+          document.body.classList.remove('force-landscape-fallback');
+        }
+        window.dispatchEvent(new Event('resize'));
+      };
+
+      const lockFn = screen.orientation?.lock;
+      if (typeof lockFn === 'function') {
+        lockFn
+          .call(screen.orientation, 'landscape-primary')
+          .catch(() => lockFn.call(screen.orientation, 'landscape'))
+          .then(() => {
+            setTimeout(tryFallbackIfStillPortrait, 180);
+          })
+          .catch(() => {
+            tryFallbackIfStillPortrait();
+          });
+      } else {
+        tryFallbackIfStillPortrait();
+      }
+    };
+
     const enterFullscreenLandscape = () => {
       this.audio?.unlock();
       const el = document.documentElement;
@@ -272,10 +298,10 @@ export class HUD {
           const p = req.call(el, { navigationUI: 'hide' });
           Promise.resolve(p)
             .then(() => {
-              screen.orientation?.lock?.('landscape').catch(() => {});
+              setTimeout(lockNativeLandscapeOrFallback, 60);
             })
             .catch(() => {
-              screen.orientation?.lock?.('landscape').catch(() => {});
+              lockNativeLandscapeOrFallback();
             });
         } catch {
           try {
@@ -283,14 +309,30 @@ export class HUD {
           } catch {
             // ignore
           }
-          screen.orientation?.lock?.('landscape').catch(() => {});
+          setTimeout(lockNativeLandscapeOrFallback, 80);
         }
       } else {
-        screen.orientation?.lock?.('landscape').catch(() => {});
+        lockNativeLandscapeOrFallback();
       }
     };
 
-    // Force Fullscreen Landscape automatically on mobile browsers on first touch / tap!
+    const onFullscreenChange = () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        setTimeout(lockNativeLandscapeOrFallback, 60);
+      }
+      window.dispatchEvent(new Event('resize'));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+    // Clear CSS fallback automatically if the user physically rotates their phone to native landscape
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > window.innerHeight) {
+        document.body.classList.remove('force-landscape-fallback');
+      }
+    });
+
+    // Force Fullscreen Landscape automatically on mobile browsers on trusted tap/click gestures!
     if (isMobileTouch && !isStandalonePWA) {
       const autoMobileFullscreen = (e) => {
         if (userExitedFullscreen) return;
@@ -298,7 +340,6 @@ export class HUD {
         if (e.target && e.target.closest?.('#btn-fullscreen')) return;
         enterFullscreenLandscape();
       };
-      window.addEventListener('pointerdown', autoMobileFullscreen, { capture: true, passive: true });
       window.addEventListener('touchend', autoMobileFullscreen, { capture: true, passive: true });
       window.addEventListener('click', autoMobileFullscreen, { capture: true, passive: true });
     }
@@ -311,6 +352,7 @@ export class HUD {
         enterFullscreenLandscape();
       } else {
         userExitedFullscreen = true;
+        document.body.classList.remove('force-landscape-fallback');
         (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
       }
     });

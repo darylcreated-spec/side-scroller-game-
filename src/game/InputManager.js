@@ -186,11 +186,15 @@ export class InputManager {
 
     const updateStick = (clientX, clientY) => {
       const rect = baseEl.getBoundingClientRect();
-      const maxRadius = Math.max(28, rect.width * 0.42);
+      const isCssRotated =
+        document.body.classList.contains('force-landscape-fallback') &&
+        window.innerHeight > window.innerWidth;
+      const baseSize = isCssRotated ? rect.height : rect.width;
+      const maxRadius = Math.max(28, baseSize * 0.42);
       const centerX = rect.left + rect.width * 0.5;
       const centerY = rect.top + rect.height * 0.5;
-      let dx = clientX - centerX;
-      let dy = clientY - centerY;
+      let dx = isCssRotated ? clientY - centerY : clientX - centerX;
+      let dy = isCssRotated ? -(clientX - centerX) : clientY - centerY;
       const dist = Math.hypot(dx, dy);
       if (dist > maxRadius) {
         dx = (dx / dist) * maxRadius;
