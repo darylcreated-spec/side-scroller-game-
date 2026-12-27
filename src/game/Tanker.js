@@ -100,15 +100,10 @@ export class Tanker {
     this.shieldMesh.visible = false;
     this.modelPivot.add(this.shieldMesh);
 
-    // Defined Mechanical Underside Jump-Thruster Pods + Rear Afterburner Booster
-    const podMetal = new THREE.MeshStandardMaterial({
-      color: '#2e3c4e',
-      metalness: 0.78,
-      roughness: 0.34
-    });
-    const podRimMat = new THREE.MeshBasicMaterial({ color: '#45f0ff' });
-    this.plumeTex = TextureFactory.createThrusterPlumeSheet('#ffffff', '#28e8ff', 'rgba(0,170,255,0)', 4);
-    this.boostPlumeTex = TextureFactory.createThrusterPlumeSheet('#ffffff', '#ff9b30', 'rgba(255,90,20,0)', 4);
+    // Smooth 8-frame Top-Anchored Repulsor Plumes + Rear Afterburner Exhaust
+    // (Anchored at nozzle exit so scaling stretches seamlessly FROM the painted hover-tanker vents!)
+    this.plumeTex = TextureFactory.createThrusterPlumeSheet('#ffffff', '#28f0ff', 'rgba(0,180,255,0)', 8);
+    this.boostPlumeTex = TextureFactory.createThrusterPlumeSheet('#ffffff', '#ff9b30', 'rgba(255,90,20,0)', 8);
     const plumeMat = new THREE.MeshBasicMaterial({
       map: this.plumeTex,
       transparent: true,
@@ -117,45 +112,44 @@ export class Tanker {
       side: THREE.DoubleSide
     });
 
+    // Top-anchored geometry: y = 0 is the exact repulsor vent lip, stretching downward to -1.55
+    const underFlameGeo = new THREE.PlaneGeometry(1.18, 1.55);
+    underFlameGeo.translate(0, -0.775, 0);
+
+    const glowTex = TextureFactory.createGlowSprite();
+    const ventGlowMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: '#4ef4ff',
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
     this.jetFlames = [];
-    this.thrusterPods = [];
-    for (const jx of [-1.28, 1.15]) {
-      const pod = new THREE.Group();
-      pod.position.set(jx, -0.58, -0.04);
+    this.ventGlows = [];
+    for (const jx of [-1.26, 1.26]) {
+      const ventGroup = new THREE.Group();
+      ventGroup.position.set(jx, -0.88, 0.0);
 
-      // Sleek tapered underside repulsor thruster bell tucked beneath the hover-skirt
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.32, 12), podMetal);
-      nozzle.position.y = -0.14;
-      pod.add(nozzle);
+      // Soft cyan glow right at the underside repulsor emitter
+      const glow = new THREE.Sprite(ventGlowMat);
+      glow.scale.set(1.25, 0.52, 1);
+      ventGroup.add(glow);
+      this.ventGlows.push(glow);
 
-      // Glowing cyan anti-grav emitter ring inside nozzle
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 12), podRimMat);
-      ring.position.y = -0.28;
-      pod.add(ring);
+      // Animated plasma repulsor exhaust plume anchored at y = 0
+      const flame = new THREE.Mesh(underFlameGeo, plumeMat);
+      flame.position.set(0, -0.02, -0.01);
+      ventGroup.add(flame);
 
-      // 4-frame animated plasma repulsor plume sprite
-      const flame = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 1.85), plumeMat);
-      flame.position.set(0, -1.16, 0.02);
-      flame.visible = false;
-      pod.add(flame);
-
-      this.modelPivot.add(pod);
-      this.thrusterPods.push(pod);
+      this.modelPivot.add(ventGroup);
       this.jetFlames.push(flame);
     }
 
-    // Rear Horizontal Afterburner Booster Nozzle tucked cleanly into the rear hull
-    const rearPod = new THREE.Group();
-    rearPod.position.set(-2.45, -0.04, -0.04);
-    const rearNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 0.36, 12), podMetal);
-    rearNozzle.rotation.z = -Math.PI * 0.5;
-    rearNozzle.position.x = -0.16;
-    rearPod.add(rearNozzle);
-    const rearRing = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 12), podRimMat);
-    rearRing.rotation.z = -Math.PI * 0.5;
-    rearRing.position.x = -0.32;
-    rearPod.add(rearRing);
-
+    // Rear Afterburner Exhaust anchored directly at the painted rear jet nozzle mouth (-2.56, -0.02)
+    const rearFlameGeo = new THREE.PlaneGeometry(1.05, 2.25);
+    rearFlameGeo.translate(0, -1.125, 0);
     const rearFlameMat = new THREE.MeshBasicMaterial({
       map: this.boostPlumeTex,
       transparent: true,
@@ -163,15 +157,31 @@ export class Tanker {
       depthWrite: false,
       side: THREE.DoubleSide
     });
-    this.rearBoostFlame = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.35), rearFlameMat);
+    this.rearBoostFlame = new THREE.Mesh(rearFlameGeo, rearFlameMat);
     this.rearBoostFlame.rotation.z = -Math.PI * 0.5;
-    this.rearBoostFlame.position.set(-1.38, 0, 0.02);
+    this.rearBoostFlame.position.set(-2.54, -0.03, -0.01);
     this.rearBoostFlame.visible = false;
-    rearPod.add(this.rearBoostFlame);
-    this.modelPivot.add(rearPod);
+    this.modelPivot.add(this.rearBoostFlame);
 
-    this.thrusterLight = new THREE.PointLight('#2eeeff', 0, 10, 1.5);
-    this.thrusterLight.position.set(0, -1.4, 0.5);
+    // Ground hover-wash glow ellipse projected onto the wasteland road beneath the hover-tanker
+    this.hoverWash = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.8, 0.62),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: '#28e8ff',
+        transparent: true,
+        opacity: 0.45,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    this.hoverWash.rotation.x = -Math.PI * 0.44;
+    this.hoverWash.position.set(0, 0.08, 0.35);
+    this.scene.add(this.hoverWash);
+
+    this.thrusterLight = new THREE.PointLight('#2eeeff', 2.2, 11, 1.5);
+    this.thrusterLight.position.set(0, -1.1, 0.6);
     this.modelPivot.add(this.thrusterLight);
 
     // Roof plasma cannon muzzle flash sprite
@@ -211,6 +221,7 @@ export class Tanker {
 
   setVisible(visible) {
     this.root.visible = visible;
+    if (this.hoverWash) this.hoverWash.visible = visible;
   }
 
   reset() {
@@ -417,36 +428,52 @@ export class Tanker {
       this.shieldMesh.material.opacity = 0.35 + Math.sin(elapsedTime * 18) * 0.15;
     }
 
-    // Animate 4-frame plasma thruster plumes (continuous hover repulsors + full flare on jump/hover)
-    const plumeFrame = Math.floor(elapsedTime * 28) % 4;
-    if (this.plumeTex) this.plumeTex.offset.x = plumeFrame * 0.25;
-    if (this.boostPlumeTex) this.boostPlumeTex.offset.x = ((plumeFrame + 1) % 4) * 0.25;
+    // Animate 8-frame smooth plasma thruster plumes (top-anchored directly to repulsor vents!)
+    const plumeFrame = Math.floor(elapsedTime * 30) % 8;
+    if (this.plumeTex) this.plumeTex.offset.x = plumeFrame * 0.125;
+    if (this.boostPlumeTex) this.boostPlumeTex.offset.x = ((plumeFrame + 3) % 8) * 0.125;
 
     const jetsFiring = this.isJetpacking || (!this.grounded && this.vy > 1.0);
-    for (const flame of this.jetFlames) {
+    for (let i = 0; i < this.jetFlames.length; i++) {
+      const flame = this.jetFlames[i];
       flame.visible = true;
       if (jetsFiring) {
-        const sc = this.isJetpacking ? 1.25 : 1.05;
-        flame.scale.set(sc, sc + Math.random() * 0.3, 1);
+        const scX = this.isJetpacking ? 1.15 : 0.98;
+        const scY = (this.isJetpacking ? 1.35 : 1.08) + Math.sin(elapsedTime * 36 + i) * 0.14;
+        flame.scale.set(scX, scY, 1);
       } else {
-        // Continuous anti-grav hover repulsor glow while cruising/hovering
-        const idleSc = 0.46 + Math.sin(elapsedTime * 18) * 0.05;
-        flame.scale.set(0.75, idleSc, 1);
+        // Smooth pulsing anti-grav hover exhaust anchored cleanly to the underside vents
+        const idleY = 0.52 + Math.sin(elapsedTime * 22 + i * 1.4) * 0.08;
+        flame.scale.set(0.86, idleY, 1);
       }
     }
 
-    const movingFast = Math.abs(this.vx) > 2.2;
+    // Ground repulsor wash glow on the wasteland road directly beneath the hover-tanker
+    if (this.hoverWash) {
+      const altitude = Math.max(0, this.y - this.halfH + hoverBob);
+      const showWash = !overPit && altitude < 3.6;
+      this.hoverWash.visible = showWash;
+      if (showWash) {
+        const fade = Math.max(0, 1 - altitude / 3.6);
+        this.hoverWash.position.set(this.x, 0.06, 0.35);
+        this.hoverWash.material.opacity = fade * (0.38 + Math.sin(elapsedTime * 20) * 0.08);
+        const wScale = 0.85 + fade * 0.3;
+        this.hoverWash.scale.set(wScale, 1, 1);
+      }
+    }
+
+    const movingFast = Math.abs(this.vx) > 1.8;
     if (this.rearBoostFlame) {
       this.rearBoostFlame.visible = this.boostActive || movingFast;
       if (this.boostActive) {
-        this.rearBoostFlame.scale.set(1.4, 1.4 + Math.random() * 0.3, 1);
+        this.rearBoostFlame.scale.set(1.25, 1.35 + Math.sin(elapsedTime * 40) * 0.16, 1);
       } else if (movingFast) {
         const spdRatio = Math.min(1, Math.abs(this.vx) / 12);
-        this.rearBoostFlame.scale.set(0.65, 0.45 + spdRatio * 0.48 + Math.random() * 0.12, 1);
+        this.rearBoostFlame.scale.set(0.75, 0.45 + spdRatio * 0.55 + Math.sin(elapsedTime * 32) * 0.08, 1);
       }
     }
     if (this.thrusterLight) {
-      this.thrusterLight.intensity = jetsFiring ? 4.0 : this.boostActive ? 3.5 : 1.6;
+      this.thrusterLight.intensity = jetsFiring ? 4.0 : this.boostActive ? 3.5 : 2.0;
     }
 
     if (this.muzzleTimer > 0) {

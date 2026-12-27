@@ -429,13 +429,114 @@ export class TextureFactory {
   }
 
   /**
-   * 4-frame animated plasma thruster plume strip (256x128) pointing downward.
+   * Weathered cracked-concrete & dusty ochre wasteland highway PBR set (map + normalMap)
+   * matched directly to the twilight wasteland backdrop palette.
+   */
+  static createWastelandRoadPBR(repeatX = 12, repeatY = 1) {
+    const w = 256;
+    const h = 256;
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = w;
+    cCanvas.height = h;
+    const cCtx = cCanvas.getContext('2d');
+
+    const hCanvas = document.createElement('canvas');
+    hCanvas.width = w;
+    hCanvas.height = h;
+    const hCtx = hCanvas.getContext('2d');
+
+    // Base twilight cracked concrete matching wasteland_bg.jpg
+    cCtx.fillStyle = '#4e4543';
+    cCtx.fillRect(0, 0, w, h);
+    hCtx.fillStyle = '#a8a8a8';
+    hCtx.fillRect(0, 0, w, h);
+
+    // Subtle concrete aggregate grit & dusty ochre patches
+    for (let i = 0; i < 480; i++) {
+      const px = Math.random() * w;
+      const py = Math.random() * h;
+      const r = 1 + Math.random() * 5;
+      const isSand = Math.random() < 0.35;
+      cCtx.fillStyle = isSand
+        ? `rgba(116, 82, 58, ${(0.08 + Math.random() * 0.16).toFixed(2)})`
+        : `rgba(34, 30, 32, ${(0.08 + Math.random() * 0.16).toFixed(2)})`;
+      cCtx.fillRect(px, py, r * 2, r);
+      hCtx.fillStyle = isSand ? 'rgba(185,185,185,0.22)' : 'rgba(95,95,95,0.22)';
+      hCtx.fillRect(px, py, r * 2, r);
+    }
+
+    // Windblown warm desert sand drift along rear & front road edges
+    const topSand = cCtx.createLinearGradient(0, 0, 0, 56);
+    topSand.addColorStop(0, 'rgba(114, 77, 52, 0.82)');
+    topSand.addColorStop(1, 'rgba(114, 77, 52, 0)');
+    cCtx.fillStyle = topSand;
+    cCtx.fillRect(0, 0, w, 56);
+
+    const botSand = cCtx.createLinearGradient(0, h - 42, 0, h);
+    botSand.addColorStop(0, 'rgba(96, 65, 45, 0)');
+    botSand.addColorStop(1, 'rgba(72, 48, 36, 0.72)');
+    cCtx.fillStyle = botSand;
+    cCtx.fillRect(0, h - 42, w, 42);
+
+    // Slab expansion seams
+    cCtx.strokeStyle = '#241f20';
+    cCtx.lineWidth = 4;
+    cCtx.beginPath();
+    cCtx.moveTo(0, 2); cCtx.lineTo(w, 2);
+    cCtx.moveTo(128, 0); cCtx.lineTo(128, h);
+    cCtx.stroke();
+    hCtx.strokeStyle = '#181818';
+    hCtx.lineWidth = 5;
+    hCtx.beginPath();
+    hCtx.moveTo(0, 2); hCtx.lineTo(w, 2);
+    hCtx.moveTo(128, 0); hCtx.lineTo(128, h);
+    hCtx.stroke();
+
+    // Jagged fractures & cracks across concrete slabs
+    const cracks = [
+      [[24, 38], [58, 74], [46, 126], [84, 174], [72, 228]],
+      [[154, 18], [182, 68], [218, 98], [198, 162], [234, 212]],
+      [[58, 74], [108, 92], [128, 118]]
+    ];
+    for (const poly of cracks) {
+      cCtx.strokeStyle = '#191517';
+      cCtx.lineWidth = 3.2;
+      hCtx.strokeStyle = '#0c0c0c';
+      hCtx.lineWidth = 4;
+      cCtx.beginPath();
+      hCtx.beginPath();
+      poly.forEach(([cx, cy], idx) => {
+        if (idx === 0) { cCtx.moveTo(cx, cy); hCtx.moveTo(cx, cy); }
+        else { cCtx.lineTo(cx, cy); hCtx.lineTo(cx, cy); }
+      });
+      cCtx.stroke();
+      hCtx.stroke();
+    }
+
+    // Faded weathered amber highway lane dash
+    cCtx.fillStyle = 'rgba(182, 128, 62, 0.34)';
+    cCtx.fillRect(28, 122, 68, 8);
+    cCtx.fillRect(156, 122, 68, 8);
+
+    const map = new THREE.CanvasTexture(cCanvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(repeatX, repeatY);
+
+    const normalMap = this.heightCanvasToNormalTexture(hCanvas, 2.8);
+    normalMap.repeat.set(repeatX, repeatY);
+
+    return { map, normalMap };
+  }
+
+  /**
+   * 8-frame smooth animated plasma thruster plume strip (512x128) pointing downward.
    */
   static createThrusterPlumeSheet(
     coreColor = '#ffffff',
     midColor = '#28e8ff',
     outerRgba = 'rgba(0, 170, 255, 0)',
-    frames = 4
+    frames = 8
   ) {
     const fw = 64;
     const fh = 128;
@@ -447,44 +548,59 @@ export class TextureFactory {
     for (let f = 0; f < frames; f++) {
       const ox = f * fw;
       const cx = ox + fw * 0.5;
-      const phase = (f / frames) * Math.PI * 2;
-      const len = 94 + Math.sin(phase) * 18;
-      const w = 18 + Math.cos(phase * 2) * 3.5;
+      const t = f / frames;
+      const phase = t * Math.PI * 2;
+      const len = 102 + Math.sin(phase) * 10;
+      const w = 21 + Math.cos(phase * 2) * 2.5;
 
       ctx.save();
       ctx.beginPath();
       ctx.rect(ox, 0, fw, fh);
       ctx.clip();
 
-      // Outer plasma exhaust cone
-      const grad = ctx.createLinearGradient(cx, 4, cx, len + 18);
+      // Soft wide outer ion halo
+      const halo = ctx.createRadialGradient(cx, 18, 2, cx, 42, 46);
+      halo.addColorStop(0, coreColor);
+      halo.addColorStop(0.35, midColor);
+      halo.addColorStop(1, outerRgba);
+      ctx.fillStyle = halo;
+      ctx.fillRect(ox, 0, fw, fh);
+
+      // Smooth tapered plasma exhaust cone anchored right at y = 0
+      const grad = ctx.createLinearGradient(cx, 0, cx, len + 14);
       grad.addColorStop(0, coreColor);
-      grad.addColorStop(0.28, midColor);
+      grad.addColorStop(0.24, midColor);
+      grad.addColorStop(0.72, midColor);
       grad.addColorStop(1, outerRgba);
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(cx - w, 6);
-      ctx.quadraticCurveTo(cx - w * 0.85, len * 0.55, cx, len + 16);
-      ctx.quadraticCurveTo(cx + w * 0.85, len * 0.55, cx + w, 6);
+      ctx.moveTo(cx - w, 0);
+      ctx.quadraticCurveTo(cx - w * 0.78, len * 0.55, cx, len + 12);
+      ctx.quadraticCurveTo(cx + w * 0.78, len * 0.55, cx + w, 0);
       ctx.closePath();
       ctx.fill();
 
-      // Hot inner Mach-diamond core
-      ctx.fillStyle = coreColor;
+      // Hot white inner core jet
+      const coreGrad = ctx.createLinearGradient(cx, 0, cx, len * 0.68);
+      coreGrad.addColorStop(0, coreColor);
+      coreGrad.addColorStop(0.7, coreColor);
+      coreGrad.addColorStop(1, outerRgba);
+      ctx.fillStyle = coreGrad;
       ctx.beginPath();
-      ctx.moveTo(cx - w * 0.45, 6);
-      ctx.lineTo(cx, len * 0.62);
-      ctx.lineTo(cx + w * 0.45, 6);
+      ctx.moveTo(cx - w * 0.44, 0);
+      ctx.quadraticCurveTo(cx - w * 0.28, len * 0.36, cx, len * 0.68);
+      ctx.quadraticCurveTo(cx + w * 0.28, len * 0.36, cx + w * 0.44, 0);
       ctx.closePath();
       ctx.fill();
 
-      // Animated shock-diamond rings
+      // Smoothly traveling Mach shock-diamond rings moving downward
       ctx.strokeStyle = coreColor;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.8;
-      for (let d = 0; d < 2; d++) {
-        const dy = 24 + d * 28 + ((f * 7) % 14);
-        const rw = (11 - d * 3.5);
+      ctx.lineWidth = 2.2;
+      for (let d = 0; d < 3; d++) {
+        const prog = (d / 3 + t) % 1;
+        const dy = 10 + prog * (len * 0.8);
+        const rw = (1.0 - prog * 0.72) * 14;
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.85;
         ctx.beginPath();
         ctx.ellipse(cx, dy, rw, 3.2, 0, 0, Math.PI * 2);
         ctx.stroke();

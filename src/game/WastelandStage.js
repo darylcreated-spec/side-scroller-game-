@@ -119,14 +119,35 @@ export class WastelandStage {
     const centerX = (this.bounds.minX + this.bounds.maxX) * 0.5;
 
     // 1. Panoramic Painted Twilight Wasteland Backdrop
+    // Aligned vertically so the painted desert dunes & crashed cruiser rise seamlessly behind the 3D road deck!
     const bgPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(length + 18, 15.6),
-      new THREE.MeshBasicMaterial({ map: this._textures.bg, color: '#e6e0da' })
+      new THREE.PlaneGeometry(length + 18, 16.4),
+      new THREE.MeshBasicMaterial({ map: this._textures.bg, color: '#e6dfd9' })
     );
-    bgPlane.position.set(centerX, 6.0, -3.6);
+    bgPlane.position.set(centerX, 7.15, -3.6);
     this.group.add(bgPlane);
 
-    // 2. Segmented Cracked Wasteland Highway Deck (broken by jumpable chasm pits!)
+    // Soft twilight desert dust-haze strip along the rear edge of the highway to fuse 3D road & 2D dunes
+    const hazeCanvas = document.createElement('canvas');
+    hazeCanvas.width = 64;
+    hazeCanvas.height = 128;
+    const hCtx = hazeCanvas.getContext('2d');
+    const hGrad = hCtx.createLinearGradient(0, 0, 0, 128);
+    hGrad.addColorStop(0, 'rgba(62, 42, 34, 0)');
+    hGrad.addColorStop(0.55, 'rgba(72, 48, 36, 0.55)');
+    hGrad.addColorStop(1, 'rgba(46, 34, 30, 0.92)');
+    hCtx.fillStyle = hGrad;
+    hCtx.fillRect(0, 0, 64, 128);
+    const hazeTex = new THREE.CanvasTexture(hazeCanvas);
+    hazeTex.colorSpace = THREE.SRGBColorSpace;
+    const horizonBlend = new THREE.Mesh(
+      new THREE.PlaneGeometry(length + 18, 2.2),
+      new THREE.MeshBasicMaterial({ map: hazeTex, transparent: true, depthWrite: false })
+    );
+    horizonBlend.position.set(centerX, 0.85, -3.15);
+    this.group.add(horizonBlend);
+
+    // 2. Segmented Cracked Wasteland Concrete Highway Deck (matching the wasteland_bg.jpg road palette!)
     const segments = [];
     let curX = this.bounds.minX - 14;
     for (const pit of this.pits) {
@@ -135,28 +156,40 @@ export class WastelandStage {
     }
     segments.push({ x1: curX, x2: this.bounds.maxX + 14 });
 
+    const sideRockMat = new THREE.MeshStandardMaterial({
+      color: '#2b2322',
+      metalness: 0.15,
+      roughness: 0.92
+    });
+    const cliffTrimMat = new THREE.MeshStandardMaterial({
+      color: '#3c312e',
+      metalness: 0.25,
+      roughness: 0.85
+    });
+
     for (const seg of segments) {
       const segW = seg.x2 - seg.x1;
       const segCx = (seg.x1 + seg.x2) * 0.5;
-      const grate = TextureFactory.createGratePBR(Math.max(2, Math.round(segW * 0.3)), 2);
-      const segMat = new THREE.MeshStandardMaterial({
-        map: grate.map,
-        normalMap: grate.normalMap,
-        color: '#524943',
-        metalness: 0.45,
-        roughness: 0.72
+      const roadTex = TextureFactory.createWastelandRoadPBR(Math.max(1, Math.round(segW * 0.14)), 1);
+      const topRoadMat = new THREE.MeshStandardMaterial({
+        map: roadTex.map,
+        normalMap: roadTex.normalMap,
+        color: '#b8a89e',
+        metalness: 0.12,
+        roughness: 0.88
       });
-      const road = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.35, 5.4), segMat);
-      road.position.set(segCx, -0.675, -0.8);
+
+      // Box materials: [+x, -x, +y (top road), -y, +z (front cliff face), -z]
+      const roadMats = [cliffTrimMat, cliffTrimMat, topRoadMat, sideRockMat, sideRockMat, sideRockMat];
+      const road = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.5, 5.8), roadMats);
+      road.position.set(segCx, -0.75, -0.65);
       road.receiveShadow = true;
       this.group.add(road);
 
-      // Steel support pillars underneath each highway slab
-      for (let px = Math.ceil(seg.x1 / 16) * 16; px <= seg.x2 - 2; px += 16) {
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.2, 1.4), this._materials.barricade);
-        strut.position.set(px, -3.4, -1.3);
-        this.group.add(strut);
-      }
+      // Dark rocky canyon embankment underneath each highway slab
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(segW - 0.6, 3.6, 4.4), sideRockMat);
+      bank.position.set(segCx, -3.2, -1.1);
+      this.group.add(bank);
     }
 
     // Visual Chasm Pits: jagged warning lips, soft gradient abyss haze, and jump warning beacons
