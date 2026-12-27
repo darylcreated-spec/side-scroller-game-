@@ -55,6 +55,7 @@ export class Tanker {
     this.recoilOffset = 0;
     this.barrelRecoil = [0, 0];
     this.activeBarrel = 0;
+    this.missilePodRecoil = 0;
     this.wheelDist = 0;
 
     this.root = new THREE.Group();
@@ -113,6 +114,62 @@ export class Tanker {
       this.cannonBarrels.push(bGroup);
       this.barrelTipMats.push(tipMat);
     }
+
+    // Animated Recoiling Rear 4-Tube Missile Launcher Pod (aligned over the painted rear pod)
+    this.missilePodBaseX = -1.25;
+    this.missilePodBaseY = 0.92;
+    this.missilePodBaseRot = 0.22;
+    this.missilePod = new THREE.Group();
+    this.missilePod.position.set(this.missilePodBaseX, this.missilePodBaseY, 0.05);
+    this.missilePod.rotation.z = this.missilePodBaseRot;
+
+    const podHousing = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 0.22), barrelSteel);
+    this.missilePod.add(podHousing);
+
+    const podStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.49, 0.23),
+      new THREE.MeshBasicMaterial({ color: '#d98a2b' })
+    );
+    podStripe.position.x = -0.18;
+    this.missilePod.add(podStripe);
+
+    const facePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.44, 0.24),
+      new THREE.MeshBasicMaterial({ color: '#1b222c' })
+    );
+    facePlate.position.x = 0.46;
+    this.missilePod.add(facePlate);
+
+    this.missileTips = [];
+    const tipOffsets = [
+      [0.5, 0.11, 0.08],
+      [0.5, -0.11, 0.08]
+    ];
+    for (const [tx, ty, tz] of tipOffsets) {
+      const tipMat = new THREE.MeshBasicMaterial({ color: '#ff3b30' });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 8), tipMat);
+      cone.rotation.z = -Math.PI * 0.5;
+      cone.position.set(tx, ty, tz);
+      this.missilePod.add(cone);
+      this.missileTips.push(tipMat);
+    }
+
+    // Fiery backblast flare erupting out the rear of the missile pod on launch
+    const backblastTex = TextureFactory.createStarburstSprite('#ffffff', '#ff9838', 'rgba(255,70,20,0)');
+    this.missileBackblast = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: backblastTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    this.missileBackblast.position.set(-0.72, 0, 0.04);
+    this.missileBackblast.scale.set(1.35, 1.05, 1);
+    this.missileBackblast.visible = false;
+    this.missilePod.add(this.missileBackblast);
+
+    this.modelPivot.add(this.missilePod);
 
     // G-DRIVE Ram-Boost Energy Shield bubble
     const shieldGeo = new THREE.RingGeometry(2.15, 2.55, 32);
@@ -281,6 +338,7 @@ export class Tanker {
     this.recoilOffset = 0;
     this.barrelRecoil = [0, 0];
     this.activeBarrel = 0;
+    this.missilePodRecoil = 0;
     this.lastSafeX = 0;
     this.root.position.set(this.x, this.y, 0.42);
     this.modelPivot.rotation.set(0, 0, 0);
@@ -439,12 +497,14 @@ export class Tanker {
         this.missiles -= 1;
         this.salvoRemaining -= 1;
         this.salvoDelay = 0.14;
-        const lx = this.x - this.facing * 1.05;
-        const ly = this.y + 1.32;
+        const lx = this.x - this.facing * 0.85;
+        const ly = this.y + 1.08 + (this.grounded ? 0.3 : 0);
         weaponSystem.fireMechMissile(lx, ly, this.facing, 2.2 + Math.random() * 1.2, stage);
-        this.missileFlashTimer = 0.14;
+        this.missileFlashTimer = 0.16;
+        this.missilePodRecoil = 0.44;
         this.recoilOffset = 0.26;
         this.pitch -= 0.065;
+        this.missileFlashSprite.position.set(-0.72, 1.04, 0.09);
         this.audio?.playMissileLaunch();
         this.sceneManager?.addShake(0.16);
       }
@@ -466,6 +526,23 @@ export class Tanker {
         const hot = this.barrelRecoil[i] > 0.08;
         this.barrelTipMats[i].color.set(hot ? '#ffffff' : '#4ef4ff');
       }
+    }
+
+    // Smooth spring-damped rear 4-tube missile pod recoil along its firing axis
+    this.missilePodRecoil += (0 - this.missilePodRecoil) * Math.min(1, dt * 11);
+    if (this.missilePod) {
+      const cosR = Math.cos(this.missilePodBaseRot);
+      const sinR = Math.sin(this.missilePodBaseRot);
+      this.missilePod.position.set(
+        this.missilePodBaseX - this.recoilOffset * 0.5 - this.missilePodRecoil * cosR,
+        this.missilePodBaseY - this.missilePodRecoil * sinR,
+        0.05
+      );
+      this.missilePod.rotation.z = this.missilePodBaseRot + this.missilePodRecoil * 0.28;
+    }
+    if (this.missileTips) {
+      const tipColor = this.missiles > 0 ? (this.missilePodRecoil > 0.1 ? '#ffbb44' : '#ff3b30') : '#4a2a2a';
+      for (const tm of this.missileTips) tm.color.set(tipColor);
     }
 
     this.spriteMesh.position.x = -this.recoilOffset;
@@ -542,8 +619,16 @@ export class Tanker {
     if (this.missileFlashTimer > 0) {
       this.missileFlashTimer -= dt;
       this.missileFlashSprite.visible = true;
+      const ms = 1.15 + Math.random() * 0.45;
+      this.missileFlashSprite.scale.set(ms, ms, 1);
+      this.missileFlashSprite.material.rotation = Math.random() * Math.PI;
+      if (this.missileBackblast) {
+        this.missileBackblast.visible = true;
+        this.missileBackblast.scale.set(1.35 + Math.random() * 0.45, 0.95 + Math.random() * 0.3, 1);
+      }
     } else {
       this.missileFlashSprite.visible = false;
+      if (this.missileBackblast) this.missileBackblast.visible = false;
     }
 
     // Invulnerability blink
