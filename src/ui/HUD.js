@@ -106,44 +106,38 @@ export class HUD {
         </div>
 
         <div class="controls-right hud-interactive">
-          <div class="mech-action-col" id="mech-controls-group">
-            <button class="touch-btn missile-btn" id="btn-missile" aria-label="Launch Homing Missiles">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <path d="M5 19 L14 10 M14 10 L19 5 M14 5 H19 V10"/>
-                <path d="M4 14 L10 20"/>
-              </svg>
-              <span id="hud-missile-count">MSL 6</span>
-            </button>
-            <button class="touch-btn eject-btn" id="btn-eject" aria-label="Eject from Mech">
-              <span>EJECT</span>
-            </button>
-          </div>
+          <button class="touch-btn fire-btn" id="btn-fire" aria-label="Fire Weapon">
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="14" cy="14" r="8"/>
+              <circle cx="14" cy="14" r="2" fill="currentColor"/>
+              <path d="M14 2v5M14 21v5M2 14h5M21 14h5"/>
+            </svg>
+            <span>FIRE</span>
+          </button>
 
-          <button class="touch-btn flip-btn" id="btn-flip" aria-label="Gravity Flip">
+          <button class="touch-btn missile-btn" id="btn-missile" aria-label="Launch Homing Missiles">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M5 19 L14 10 M14 10 L19 5 M14 5 H19 V10"/>
+              <path d="M4 14 L10 20"/>
+            </svg>
+            <span id="hud-missile-count">MSL 6</span>
+          </button>
+
+          <button class="touch-btn flip-btn" id="btn-flip" aria-label="Ram Shield Boost">
             <svg width="26" height="14" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 12 C12 4 24 4 30 12"/>
               <path d="M25 12 L30 12 L29 7"/>
             </svg>
-            <span>GRAVITY<br/>FLIP</span>
+            <span>RAM<br/>SHIELD</span>
             <svg width="26" height="14" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M30 4 C24 12 12 12 6 4"/>
               <path d="M11 4 L6 4 L7 9"/>
             </svg>
           </button>
 
-          <div class="action-stack">
-            <button class="touch-btn fire-btn" id="btn-fire" aria-label="Fire Plasma Rifle">
-              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="14" cy="14" r="8"/>
-                <circle cx="14" cy="14" r="2" fill="currentColor"/>
-                <path d="M14 2v5M14 21v5M2 14h5M21 14h5"/>
-              </svg>
-              <span>FIRE</span>
-            </button>
-            <button class="touch-btn jump-btn" id="btn-jump" aria-label="Jump or Jetpack">
-              <span>JUMP /<br/>JET</span>
-            </button>
-          </div>
+          <button class="touch-btn eject-btn" id="btn-eject" aria-label="Board or Exit Craft">
+            <span>EXIT<br/>CRAFT</span>
+          </button>
         </div>
       </div>
 
@@ -224,11 +218,9 @@ export class HUD {
       waveTag: this.container.querySelector('#hud-wave-tag'),
       waveBanner: this.container.querySelector('#hud-wave-banner'),
       mechPrompt: this.container.querySelector('#btn-mech-prompt'),
-      mechControls: this.container.querySelector('#mech-controls-group'),
       missileBtn: this.container.querySelector('#btn-missile'),
       missileCount: this.container.querySelector('#hud-missile-count'),
       ejectBtn: this.container.querySelector('#btn-eject'),
-      jumpBtn: this.container.querySelector('#btn-jump'),
       minimap: this.container.querySelector('#minimap-canvas'),
       flipBtn: this.container.querySelector('#btn-flip'),
       stickBase: this.container.querySelector('#touch-stick-base'),
@@ -248,11 +240,10 @@ export class HUD {
   }
 
   _bindEvents() {
-    // Multi-touch controls (4-way Joystick + Right Action Cluster)
-    this.input.bindTouchButton(this.el.flipBtn, 'flip');
+    // Multi-touch controls (4-way Joystick [Up = Jump/Jet] + Right Action Row: FIRE, MSL, SHIELD/FLIP, EXIT/BOARD)
     this.input.bindTouchButton(this.container.querySelector('#btn-fire'), 'fire');
-    this.input.bindTouchButton(this.container.querySelector('#btn-jump'), 'jump');
     this.input.bindTouchButton(this.el.missileBtn, 'missile');
+    this.input.bindTouchButton(this.el.flipBtn, 'flip');
     this.input.bindTouchButton(this.el.ejectBtn, 'mech');
     this.input.bindThumbstick(this.el.stickBase, this.el.stickKnob);
 
@@ -382,21 +373,14 @@ export class HUD {
       flipLabel.innerHTML = 'RAM<br/>SHIELD';
     }
 
-    // Weapons readout & missile button (hide Eject in Stage 1)
+    // Weapons readout & action buttons: FIRE -> MSL -> RAM SHIELD (hide Exit Craft in Stage 1)
     this.el.ammoText.textContent = `CANNON ∞ | M:${tanker.missiles}`;
     this.el.ammoBox.classList.remove('reloading');
     this.el.mechPrompt.classList.remove('visible', 'repairing');
-    this.el.mechControls.classList.add('visible');
+    this.el.missileBtn.style.display = 'flex';
     this.el.ejectBtn.style.display = 'none';
     this.el.missileCount.textContent = `MSL ${tanker.missiles}`;
     this.el.missileBtn.classList.toggle('disabled', tanker.missiles <= 0);
-
-    if (this.el.jumpBtn) {
-      this.el.jumpBtn.classList.remove('board-ready');
-      if (this.el.jumpBtn.innerHTML !== '<span>JUMP /<br/>JET</span>') {
-        this.el.jumpBtn.innerHTML = '<span>JUMP /<br/>JET</span>';
-      }
-    }
 
     if (this.el.damageVignette) {
       this.el.damageVignette.style.opacity = String(((tanker.damageFlash || 0) * 0.72).toFixed(3));
@@ -469,27 +453,29 @@ export class HUD {
     this.el.statusPanel?.classList.toggle('mech-mode', inMech);
     this.el.portrait?.classList.toggle('mech-mode', inMech);
 
-    // Mech prompt, Jump->Board contextual button, & dedicated Missile/Eject buttons
+    // Mech prompt & Right Action Row: FIRE -> MSL -> GRAVITY FLIP -> BOARD / EXIT CRAFT
     if (mech) {
       const canBoardNow = mech.canBoard(player);
       if (mech.repairTimer > 0) {
         this.el.mechPrompt.textContent = `MECH REPAIRING: ${Math.ceil(mech.repairTimer)}s`;
         this.el.mechPrompt.classList.add('visible', 'repairing');
       } else {
-        this.el.mechPrompt.textContent = 'TAP JUMP / [V] BOARD MECH';
+        this.el.mechPrompt.textContent = 'TAP BOARD / [V] ENTER MECH';
         this.el.mechPrompt.classList.remove('repairing');
         this.el.mechPrompt.classList.toggle('visible', canBoardNow);
       }
-      if (this.el.jumpBtn) {
-        this.el.jumpBtn.classList.toggle('board-ready', canBoardNow);
-        const label = canBoardNow ? 'BOARD<br/>MECH' : 'JUMP /<br/>JET';
-        if (this.el.jumpBtn.innerHTML !== `<span>${label}</span>`) {
-          this.el.jumpBtn.innerHTML = `<span>${label}</span>`;
-        }
-      }
-      this.el.mechControls.classList.toggle('visible', inMech);
+
+      this.el.missileBtn.style.display = inMech ? 'flex' : 'none';
       this.el.missileCount.textContent = `MSL ${mech.missiles}`;
       this.el.missileBtn.classList.toggle('disabled', mech.missiles <= 0);
+
+      const showCraftBtn = inMech || canBoardNow;
+      this.el.ejectBtn.style.display = showCraftBtn ? 'flex' : 'none';
+      this.el.ejectBtn.classList.toggle('board-ready', canBoardNow && !inMech);
+      const craftLabel = inMech ? 'EXIT<br/>CRAFT' : 'BOARD<br/>CRAFT';
+      if (this.el.ejectBtn.innerHTML !== `<span>${craftLabel}</span>`) {
+        this.el.ejectBtn.innerHTML = `<span>${craftLabel}</span>`;
+      }
     }
 
     // Score & Wave + Live Remaining Hostiles count

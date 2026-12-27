@@ -478,27 +478,19 @@ body {
 
 .controls-right {
   display: flex;
-  align-items: flex-end;
-  gap: 14px;
-}
-
-.action-stack {
-  display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 12px;
 }
 
 .touch-btn.flip-btn {
-  width: 92px;
-  height: 92px;
+  width: 82px;
+  height: 82px;
   border: 2.5px solid #00e5ff;
   background: radial-gradient(circle, rgba(0, 229, 255, 0.22), rgba(8, 22, 38, 0.8));
   box-shadow: 0 0 22px rgba(0, 229, 255, 0.55), inset 0 0 18px rgba(0, 229, 255, 0.25);
   color: #eaffff;
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.15;
-  margin-bottom: 18px;
 }
 
 .touch-btn.flip-btn.disabled {
@@ -508,19 +500,23 @@ body {
 }
 
 .touch-btn.fire-btn {
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
   gap: 2px;
+  border-color: rgba(95, 228, 255, 0.72);
+  box-shadow: 0 0 18px rgba(0, 220, 255, 0.28), inset 0 0 12px rgba(255, 255, 255, 0.08);
 }
 
-.touch-btn.jump-btn {
-  width: 78px;
-  height: 78px;
-  font-size: 11px;
+.touch-btn.eject-btn {
+  width: 68px;
+  height: 68px;
+  font-size: 10px;
   line-height: 1.15;
+  border-color: rgba(255, 180, 70, 0.65);
+  color: #ffd89b;
 }
 
-.touch-btn.jump-btn.board-ready {
+.touch-btn.eject-btn.board-ready {
   border-color: #ffbe33;
   background: radial-gradient(circle, rgba(255, 185, 45, 0.34), rgba(32, 20, 6, 0.86));
   box-shadow: 0 0 22px rgba(255, 190, 51, 0.65), inset 0 0 14px rgba(255, 190, 51, 0.25);
@@ -756,51 +752,35 @@ body {
   }
   .controls-right {
     gap: 8px;
-    align-items: flex-end;
-  }
-  /* Lay out FIRE and JUMP/JET side-by-side on short mobile landscape screens so nothing overflows! */
-  .action-stack {
-    flex-direction: row;
-    gap: 8px;
-  }
-  .mech-action-col {
-    flex-direction: row;
-    gap: 6px;
-    margin-bottom: 0;
+    align-items: center;
   }
   .touch-btn.flip-btn {
-    width: 68px;
-    height: 68px;
+    width: 64px;
+    height: 64px;
     font-size: 9px;
-    margin-bottom: 0;
   }
   .touch-btn.flip-btn svg {
     width: 18px;
     height: 10px;
   }
   .touch-btn.fire-btn {
-    width: 60px;
-    height: 60px;
+    width: 64px;
+    height: 64px;
     font-size: 10px;
   }
   .touch-btn.fire-btn svg {
     width: 22px;
     height: 22px;
   }
-  .touch-btn.jump-btn {
-    width: 60px;
-    height: 60px;
-    font-size: 9.5px;
-  }
   .touch-btn.missile-btn {
-    width: 56px;
-    height: 56px;
+    width: 58px;
+    height: 58px;
     font-size: 9px;
   }
   .touch-btn.eject-btn {
-    width: 48px;
-    height: 28px;
-    font-size: 9px;
+    width: 56px;
+    height: 56px;
+    font-size: 8.5px;
   }
 }
 
@@ -818,19 +798,16 @@ body {
     width: 32px;
     height: 32px;
   }
-  .touch-btn.flip-btn {
-    width: 60px;
-    height: 60px;
+  .touch-btn.flip-btn,
+  .touch-btn.fire-btn {
+    width: 56px;
+    height: 56px;
     font-size: 8.5px;
   }
-  .touch-btn.fire-btn,
-  .touch-btn.jump-btn {
-    width: 54px;
-    height: 54px;
-    font-size: 9px;
-  }
-  .touch-btn.missile-btn {
+  .touch-btn.missile-btn,
+  .touch-btn.eject-btn {
     width: 50px;
     height: 50px;
+    font-size: 8px;
   }
 }
