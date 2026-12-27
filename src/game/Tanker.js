@@ -53,6 +53,8 @@ export class Tanker {
     this.damageFlash = 0;
     this.pitch = 0;
     this.recoilOffset = 0;
+    this.barrelRecoil = [0, 0];
+    this.activeBarrel = 0;
     this.wheelDist = 0;
 
     this.root = new THREE.Group();
@@ -81,6 +83,36 @@ export class Tanker {
     this.spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 2.18), mat);
     this.spriteMesh.position.set(0, 0.14, 0.02);
     this.modelPivot.add(this.spriteMesh);
+
+    // Animated Twin Recoiling Roof Plasma Barrels (aligned over the painted twin turret barrels)
+    const barrelSteel = new THREE.MeshStandardMaterial({
+      color: '#46586e',
+      metalness: 0.78,
+      roughness: 0.32
+    });
+    this.cannonBarrels = [];
+    this.barrelTipMats = [];
+    const barrelYs = [0.89, 0.72];
+    for (let i = 0; i < 2; i++) {
+      const bGroup = new THREE.Group();
+      bGroup.position.set(1.06, barrelYs[i], 0.05);
+
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.11, 0.12), barrelSteel);
+      bGroup.add(tube);
+
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.14), barrelSteel);
+      collar.position.x = -0.32;
+      bGroup.add(collar);
+
+      const tipMat = new THREE.MeshBasicMaterial({ color: '#4ef4ff' });
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.13), tipMat);
+      tip.position.x = 0.36;
+      bGroup.add(tip);
+
+      this.modelPivot.add(bGroup);
+      this.cannonBarrels.push(bGroup);
+      this.barrelTipMats.push(tipMat);
+    }
 
     // G-DRIVE Ram-Boost Energy Shield bubble
     const shieldGeo = new THREE.RingGeometry(2.15, 2.55, 32);
@@ -247,6 +279,8 @@ export class Tanker {
     this.damageFlash = 0;
     this.pitch = 0;
     this.recoilOffset = 0;
+    this.barrelRecoil = [0, 0];
+    this.activeBarrel = 0;
     this.lastSafeX = 0;
     this.root.position.set(this.x, this.y, 0.42);
     this.modelPivot.rotation.set(0, 0, 0);
@@ -375,17 +409,22 @@ export class Tanker {
       }
     }
 
-    // 1. Rapid-Fire Roof Plasma Cannon (infinite vehicle generator!)
+    // 1. Rapid-Fire Roof Twin Plasma Cannon with Alternating Animated Barrel Recoil!
     if (input.fireHeld && this.fireCooldown <= 0) {
-      const muzzleX = this.x + this.facing * 2.05;
-      const muzzleY = this.y + 1.12;
-      const spreadY = (Math.random() - 0.5) * 0.7;
+      this.activeBarrel = 1 - this.activeBarrel;
+      const barrelY = this.activeBarrel === 0 ? 0.89 : 0.72;
+      const muzzleX = this.x + this.facing * 1.72;
+      const muzzleY = this.y + barrelY + (this.grounded ? 0.3 : 0);
+      const spreadY = (Math.random() - 0.5) * 0.65;
       weaponSystem.firePlayerBolt(muzzleX, muzzleY, this.facing, spreadY, 34.0, 24);
       this.fireCooldown = 0.11;
-      this.muzzleTimer = 0.055;
-      this.recoilOffset = 0.11;
+      this.muzzleTimer = 0.065;
+      this.barrelRecoil[this.activeBarrel] = 0.38;
+      this.recoilOffset = 0.18;
+      this.pitch += 0.032;
+      this.muzzleSprite.position.set(1.66, barrelY, 0.09);
       this.audio?.playPlasma();
-      this.sceneManager?.addShake(0.05);
+      this.sceneManager?.addShake(0.055);
     }
 
     // 2. Rear 4-Tube Homing Missile Salvo (Q / M / Right-Click / MSL button)
@@ -404,6 +443,8 @@ export class Tanker {
         const ly = this.y + 1.32;
         weaponSystem.fireMechMissile(lx, ly, this.facing, 2.2 + Math.random() * 1.2, stage);
         this.missileFlashTimer = 0.14;
+        this.recoilOffset = 0.26;
+        this.pitch -= 0.065;
         this.audio?.playMissileLaunch();
         this.sceneManager?.addShake(0.16);
       }
@@ -415,7 +456,17 @@ export class Tanker {
       ? -this.vx * 0.0055 * this.facing + Math.sin(elapsedTime * 3.4) * 0.014
       : Math.max(-0.15, Math.min(0.18, this.vy * 0.015));
     this.pitch += (targetPitch - this.pitch) * Math.min(1, dt * 9);
-    this.recoilOffset += (0 - this.recoilOffset) * Math.min(1, dt * 18);
+    this.recoilOffset += (0 - this.recoilOffset) * Math.min(1, dt * 16);
+
+    // Smooth spring-damped alternating twin barrel recoil & muzzle heat glow
+    for (let i = 0; i < this.cannonBarrels.length; i++) {
+      this.barrelRecoil[i] += (0 - this.barrelRecoil[i]) * Math.min(1, dt * 15);
+      this.cannonBarrels[i].position.x = 1.06 - this.recoilOffset * 0.5 - this.barrelRecoil[i];
+      if (this.barrelTipMats[i]) {
+        const hot = this.barrelRecoil[i] > 0.08;
+        this.barrelTipMats[i].color.set(hot ? '#ffffff' : '#4ef4ff');
+      }
+    }
 
     this.spriteMesh.position.x = -this.recoilOffset;
     this.modelPivot.rotation.z = this.pitch;
