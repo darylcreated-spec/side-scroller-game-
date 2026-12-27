@@ -518,6 +518,8 @@ export class WastelandStage {
       scoreValue: 180,
       animDist: Math.random() * 4,
       lungeTimer: 1.2 + Math.random(),
+      fireTimer: 1.1 + Math.random() * 0.7,
+      bounceCooldown: 0,
       hitFlashTimer: 0,
       alive: true
     });
@@ -547,7 +549,8 @@ export class WastelandStage {
       maxHp: 65,
       scoreValue: 200,
       animDist: 0,
-      fireTimer: 1.2 + Math.random(),
+      fireTimer: 0.65 + Math.random() * 0.55,
+      bounceCooldown: 0,
       hitFlashTimer: 0,
       alive: true
     });
@@ -576,7 +579,8 @@ export class WastelandStage {
       maxHp: 75,
       scoreValue: 225,
       animDist: Math.random() * 4,
-      fireTimer: 1.3 + Math.random(),
+      fireTimer: 0.75 + Math.random() * 0.6,
+      bounceCooldown: 0,
       hitFlashTimer: 0,
       alive: true
     });
@@ -607,7 +611,8 @@ export class WastelandStage {
       scoreValue: 160,
       phase: Math.random() * Math.PI * 2,
       animTime: Math.random() * 4,
-      fireTimer: 1.4 + Math.random(),
+      fireTimer: 0.7 + Math.random() * 0.55,
+      bounceCooldown: 0,
       hitFlashTimer: 0,
       alive: true
     });
@@ -761,10 +766,11 @@ export class WastelandStage {
       const dx = tanker.x - e.x;
       const dy = tanker.y - e.y;
       const dist = Math.hypot(dx, dy);
+      if (e.bounceCooldown > 0) e.bounceCooldown -= dt;
 
-      if (Math.abs(dx) < 30) {
+      if (Math.abs(dx) < 32) {
         if (e.type === 'hound') {
-          // Fast galloping mechanised creature that lunges at the Tanker!
+          // Fast galloping mechanised creature that lunges & spits short-range plasma bolts!
           const dir = Math.sign(dx) || -1;
           e.vx += (dir * 6.8 - e.vx) * Math.min(1, dt * 4);
           const nextHx = e.x + e.vx * dt;
@@ -788,9 +794,19 @@ export class WastelandStage {
             e.animDist += Math.abs(e.vx) * dt * 2.0;
             e.mesh.userData.animTex.offset.x = (Math.floor(e.animDist) % 4) * 0.25;
           }
+
+          e.fireTimer -= dt;
+          if (e.fireTimer <= 0 && dist > 6.5 && dist < 24 && tanker.health > 0) {
+            const fx = e.x + dir * 0.85;
+            const fy = e.y + 0.35;
+            weaponSystem.fireEnemyBolt(fx, fy, dx, dy, 14.5, 11);
+            weaponSystem.spawnSparks(fx, fy, '#ff4d6d', 4);
+            this.audio?.playEnemyLaser();
+            e.fireTimer = 1.9 + Math.random() * 0.6;
+          }
         } else if (e.type === 'android') {
           e.facing = dx >= 0 ? 1 : -1;
-          if (Math.abs(dx) > 13) e.vx = e.facing * 4.2;
+          if (Math.abs(dx) > 14) e.vx = e.facing * 4.2;
           else if (Math.abs(dx) < 7) e.vx = -e.facing * 2.8;
           else e.vx *= 0.85;
           const nextAx = e.x + e.vx * dt;
@@ -807,10 +823,13 @@ export class WastelandStage {
             }
           }
           e.fireTimer -= dt;
-          if (e.fireTimer <= 0 && dist < 22 && tanker.health > 0) {
-            weaponSystem.fireEnemyBolt(e.x + e.facing * 0.7, e.y + 0.15, dx, dy, 14.5, 14);
+          if (e.fireTimer <= 0 && dist < 26 && tanker.health > 0) {
+            const fx = e.x + e.facing * 0.75;
+            const fy = e.y + 0.25;
+            weaponSystem.fireEnemyBolt(fx, fy, dx, dy, 15.5, 13);
+            weaponSystem.spawnSparks(fx, fy, '#ff4d6d', 5);
             this.audio?.playEnemyLaser();
-            e.fireTimer = 1.65;
+            e.fireTimer = 1.35 + Math.random() * 0.35;
           }
         } else if (e.type === 'spider') {
           const dir = Math.abs(dx) > 6 ? Math.sign(dx) : -Math.sign(dx) * 0.4;
@@ -825,10 +844,13 @@ export class WastelandStage {
             e.mesh.userData.animTex.offset.x = (Math.floor(e.animDist) % 4) * 0.25;
           }
           e.fireTimer -= dt;
-          if (e.fireTimer <= 0 && dist < 20 && tanker.health > 0) {
-            weaponSystem.fireEnemyBolt(e.x, e.y + 0.2, dx, dy, 14.0, 14);
+          if (e.fireTimer <= 0 && dist < 25 && tanker.health > 0) {
+            const fx = e.x;
+            const fy = e.y + 0.25;
+            weaponSystem.fireEnemyBolt(fx, fy, dx, dy, 14.5, 13);
+            weaponSystem.spawnSparks(fx, fy, '#ff4d6d', 5);
             this.audio?.playEnemyLaser();
-            e.fireTimer = 1.75;
+            e.fireTimer = 1.45 + Math.random() * 0.35;
           }
         } else if (e.type === 'drone') {
           e.vx += (Math.sign(dx) * 3.2 - e.vx) * Math.min(1, dt * 1.6);
@@ -842,10 +864,11 @@ export class WastelandStage {
             e.mesh.userData.animTex.offset.x = (Math.floor(e.animTime) % 4) * 0.25;
           }
           e.fireTimer -= dt;
-          if (e.fireTimer <= 0 && dist < 21 && tanker.health > 0) {
-            weaponSystem.fireEnemyBolt(e.x, e.y, dx, dy, 13.0, 12);
+          if (e.fireTimer <= 0 && dist < 26 && tanker.health > 0) {
+            weaponSystem.fireEnemyBolt(e.x, e.y, dx, dy, 14.0, 12);
+            weaponSystem.spawnSparks(e.x, e.y, '#ff4d6d', 5);
             this.audio?.playEnemyLaser();
-            e.fireTimer = 1.9;
+            e.fireTimer = 1.5 + Math.random() * 0.4;
           }
         }
       }
@@ -865,15 +888,49 @@ export class WastelandStage {
         }
       }
 
-      // Tanker collision: G-DRIVE Ram-Boost obliterates enemies on contact!
-      if (dist < e.radius + 1.75) {
+      // Hover-Tanker collision:
+      // - With RAM SHIELD: obliterates enemy cleanly with zero hull damage.
+      // - Normal collision: elastic bounce! Deals ram/bounce damage to enemy AND deals recoil damage to Hover-Tanker.
+      if (dist < e.radius + 1.85) {
         if (tanker.boostActive) {
           weaponSystem.spawnMiniBlast(e.x, e.y);
           this.audio?.playExplosion();
           this._killEnemy(i);
           continue;
-        } else {
-          tanker.takeDamage(15);
+        } else if (e.bounceCooldown <= 0) {
+          e.bounceCooldown = 0.45;
+          const pushDir = e.x >= tanker.x ? 1 : -1;
+          const impactSpeed = Math.abs(tanker.vx);
+          const stomping = tanker.y > e.y + 0.75 && tanker.vy < 0;
+          const enemyDmg = stomping ? 42 : impactSpeed > 6 ? 34 : 26;
+
+          // Deal bounce/ram damage to enemy + knock them back!
+          e.hp -= enemyDmg;
+          e.hitFlashTimer = 0.14;
+          e.vx = pushDir * 12.5;
+          if (typeof e.vy === 'number') e.vy = 6.2;
+          const knockedX = e.x + pushDir * 1.15;
+          if (!this.isOverPit(knockedX) || e.type === 'drone') {
+            e.x = knockedX;
+          }
+
+          // Hover-Tanker bounces back and also takes collision damage
+          tanker.vx = -pushDir * 7.2;
+          tanker.vy = Math.max(tanker.vy, stomping ? 8.8 : 4.8);
+          tanker.takeDamage(12);
+
+          const midX = (tanker.x + e.x) * 0.5;
+          const midY = (tanker.y + e.y) * 0.5;
+          weaponSystem.spawnSparks(midX, midY, '#ffaa33', 12);
+          this.audio?.playHit(true);
+          tanker.sceneManager?.addShake(0.32);
+
+          if (e.hp <= 0) {
+            weaponSystem.spawnMiniBlast(e.x, e.y);
+            this.audio?.playExplosion();
+            this._killEnemy(i);
+            continue;
+          }
         }
       }
     }
