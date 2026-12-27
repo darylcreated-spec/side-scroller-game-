@@ -568,6 +568,16 @@ export class HUD {
       ctx.fillRect(gx - 2, 13, 4, h - 24);
     }
 
+    // Stage 1 Wasteland Chasm Pits (crimson gaps on floor line of minimap)
+    if (Array.isArray(level.pits)) {
+      ctx.fillStyle = '#ff2e4c';
+      for (const pit of level.pits) {
+        const px1 = mapX(pit.x1);
+        const px2 = mapX(pit.x2);
+        ctx.fillRect(px1, h - 12, Math.max(3, px2 - px1), 3);
+      }
+    }
+
     // Stage 1 Wasteland Obstacles (orange bars)
     if (Array.isArray(level.obstacles)) {
       ctx.fillStyle = '#ff7b29';

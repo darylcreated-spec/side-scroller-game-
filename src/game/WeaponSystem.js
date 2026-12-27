@@ -66,22 +66,34 @@ export class WeaponSystem {
   }
 
   _initPools() {
-    // Player blue plasma / rotary autocannon bolts (pool of 72)
-    const pGeo = new THREE.BoxGeometry(1.05, 0.12, 0.12);
-    const pMat = new THREE.MeshBasicMaterial({ color: '#d4feff' });
-    const pGlowGeo = new THREE.BoxGeometry(1.35, 0.26, 0.2);
-    const pGlowMat = new THREE.MeshBasicMaterial({
-      color: '#00d8ff',
+    // 4-frame animated plasma & laser bolt sprite sheets
+    this.playerBoltTex = TextureFactory.createBoltSpriteSheet(
+      '#ffffff',
+      '#28f0ff',
+      'rgba(0, 180, 255, 0)',
+      4
+    );
+    this.enemyBoltTex = TextureFactory.createBoltSpriteSheet(
+      '#fff0d8',
+      '#ff2e4c',
+      'rgba(255, 30, 60, 0)',
+      4
+    );
+    this._boltAnimTime = 0;
+
+    // Player blue plasma / rotary autocannon animated sprite bolts (pool of 72)
+    const pGeo = new THREE.PlaneGeometry(1.75, 0.72);
+    const pMat = new THREE.MeshBasicMaterial({
+      map: this.playerBoltTex,
       transparent: true,
-      opacity: 0.48,
       blending: THREE.AdditiveBlending,
-      depthWrite: false
+      depthWrite: false,
+      side: THREE.DoubleSide
     });
 
     for (let i = 0; i < 72; i++) {
       const group = new THREE.Group();
       group.add(new THREE.Mesh(pGeo, pMat));
-      group.add(new THREE.Mesh(pGlowGeo, pGlowMat));
       group.visible = false;
       this.scene.add(group);
       this.playerBolts.push({
@@ -96,22 +108,19 @@ export class WeaponSystem {
       });
     }
 
-    // Enemy red laser bolts (pool of 60)
-    const eGeo = new THREE.BoxGeometry(0.95, 0.11, 0.11);
-    const eMat = new THREE.MeshBasicMaterial({ color: '#ffc2a6' });
-    const eGlowGeo = new THREE.BoxGeometry(1.25, 0.24, 0.18);
-    const eGlowMat = new THREE.MeshBasicMaterial({
-      color: '#ff2a3c',
+    // Enemy red laser animated sprite bolts (pool of 60)
+    const eGeo = new THREE.PlaneGeometry(1.6, 0.66);
+    const eMat = new THREE.MeshBasicMaterial({
+      map: this.enemyBoltTex,
       transparent: true,
-      opacity: 0.56,
       blending: THREE.AdditiveBlending,
-      depthWrite: false
+      depthWrite: false,
+      side: THREE.DoubleSide
     });
 
     for (let i = 0; i < 60; i++) {
       const group = new THREE.Group();
       group.add(new THREE.Mesh(eGeo, eMat));
-      group.add(new THREE.Mesh(eGlowGeo, eGlowMat));
       group.visible = false;
       this.scene.add(group);
       this.enemyBolts.push({
@@ -435,6 +444,12 @@ export class WeaponSystem {
 
   update(dt, level, player, enemyManager, mech = null) {
     const bounds = level.bounds;
+
+    // Advance 4-frame animated projectile sprite sheets (~26 FPS)
+    this._boltAnimTime += dt;
+    const boltFrame = Math.floor(this._boltAnimTime * 26) % 4;
+    if (this.playerBoltTex) this.playerBoltTex.offset.x = boltFrame * 0.25;
+    if (this.enemyBoltTex) this.enemyBoltTex.offset.x = ((boltFrame + 2) % 4) * 0.25;
 
     // Live Missile Target Lock-On Reticle when piloting Mech OR Stage 1 Battle Tanker with missiles ready
     if (this.lockReticle) {

@@ -18,11 +18,20 @@ export class WastelandStage {
 
     this.bounds = {
       minX: -14,
-      maxX: 168,
+      maxX: 292,
       floorY: 0,
       ceilingY: 11.2
     };
-    this.goalX = 160;
+    this.goalX = 282;
+
+    // 5 jumpable broken-highway chasms (8-9 units wide, cleanly jumpable with Tanker thrusters)
+    this.pits = [
+      { x1: 42, x2: 50 },
+      { x1: 92, x2: 100.5 },
+      { x1: 144, x2: 153 },
+      { x1: 196, x2: 205 },
+      { x1: 240, x2: 249 }
+    ];
 
     // Compatible interface with WeaponSystem & HUD minimap
     this.platforms = [];
@@ -60,6 +69,9 @@ export class WastelandStage {
 
     this._textures = {
       bg: texLoader.load('/assets/sprites/wasteland_bg.jpg'),
+      barricade: texLoader.load('/assets/sprites/wasteland_barricade.png'),
+      hazard: texLoader.load('/assets/sprites/wasteland_hazard.png'),
+      barrel: texLoader.load('/assets/sprites/wasteland_barrel.png'),
       hound: loadStrip('hound', '/assets/sprites/robo_hound.png'),
       android: loadStrip('android', '/assets/sprites/trooper_walk.png'),
       spider: loadStrip('spider', '/assets/sprites/spider_crawl.png'),
@@ -68,8 +80,13 @@ export class WastelandStage {
     this._textures.bg.colorSpace = THREE.SRGBColorSpace;
     this._textures.bg.wrapS = THREE.MirroredRepeatWrapping;
     this._textures.bg.wrapT = THREE.ClampToEdgeWrapping;
-    this._textures.bg.repeat.set(6, 1);
+    this._textures.bg.repeat.set(9, 1);
     this._textures.bg.offset.set(0.45, 0);
+    for (const k of ['barricade', 'hazard', 'barrel']) {
+      this._textures[k].colorSpace = THREE.SRGBColorSpace;
+      this._textures[k].minFilter = THREE.LinearMipmapLinearFilter;
+      this._textures[k].magFilter = THREE.LinearFilter;
+    }
 
     this._materials = {
       road: new THREE.MeshStandardMaterial({
@@ -109,17 +126,90 @@ export class WastelandStage {
     bgPlane.position.set(centerX, 6.0, -3.6);
     this.group.add(bgPlane);
 
-    // 2. Cracked Wasteland Highway Deck
-    const road = new THREE.Mesh(
-      new THREE.BoxGeometry(length, 1.2, 5.4),
-      this._materials.road
-    );
-    road.position.set(centerX, -0.6, -0.8);
-    road.receiveShadow = true;
-    this.group.add(road);
+    // 2. Segmented Cracked Wasteland Highway Deck (broken by jumpable chasm pits!)
+    const segments = [];
+    let curX = this.bounds.minX - 14;
+    for (const pit of this.pits) {
+      segments.push({ x1: curX, x2: pit.x1 });
+      curX = pit.x2;
+    }
+    segments.push({ x1: curX, x2: this.bounds.maxX + 14 });
 
-    // Roadside glowing amber kilometer markers
+    for (const seg of segments) {
+      const segW = seg.x2 - seg.x1;
+      const segCx = (seg.x1 + seg.x2) * 0.5;
+      const grate = TextureFactory.createGratePBR(Math.max(2, Math.round(segW * 0.3)), 2);
+      const segMat = new THREE.MeshStandardMaterial({
+        map: grate.map,
+        normalMap: grate.normalMap,
+        color: '#524943',
+        metalness: 0.45,
+        roughness: 0.72
+      });
+      const road = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.35, 5.4), segMat);
+      road.position.set(segCx, -0.675, -0.8);
+      road.receiveShadow = true;
+      this.group.add(road);
+
+      // Steel support pillars underneath each highway slab
+      for (let px = Math.ceil(seg.x1 / 16) * 16; px <= seg.x2 - 2; px += 16) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.2, 1.4), this._materials.barricade);
+        strut.position.set(px, -3.4, -1.3);
+        this.group.add(strut);
+      }
+    }
+
+    // Visual Chasm Pits: jagged warning lips, soft gradient abyss haze, and jump warning beacons
+    this._pitBeacons = [];
+    const pitCanvas = document.createElement('canvas');
+    pitCanvas.width = 128;
+    pitCanvas.height = 128;
+    const pCtx = pitCanvas.getContext('2d');
+    const pGrad = pCtx.createLinearGradient(0, 0, 0, 128);
+    pGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    pGrad.addColorStop(0.35, 'rgba(255, 78, 30, 0.28)');
+    pGrad.addColorStop(1, 'rgba(255, 120, 38, 0.72)');
+    pCtx.fillStyle = pGrad;
+    pCtx.fillRect(0, 0, 128, 128);
+    const pitTex = new THREE.CanvasTexture(pitCanvas);
+    pitTex.colorSpace = THREE.SRGBColorSpace;
+    const pitGlowMat = new THREE.MeshBasicMaterial({
+      map: pitTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    for (const pit of this.pits) {
+      const pw = pit.x2 - pit.x1;
+      const pcx = (pit.x1 + pit.x2) * 0.5;
+
+      // Abyss glow rising from the chasm
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(pw + 0.6, 4.2), pitGlowMat);
+      glow.position.set(pcx, -1.9, -0.35);
+      this.group.add(glow);
+
+      // Warning hazard lip girders on both edges of the chasm
+      for (const edgeX of [pit.x1 - 0.35, pit.x2 + 0.35]) {
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 5.45), this._materials.hazardOrange);
+        lip.position.set(edgeX, -0.14, -0.8);
+        this.group.add(lip);
+      }
+
+      // Flashing JUMP WARNING beacon right before each pit
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.2, 0.24), this._materials.barricade);
+      post.position.set(pit.x1 - 2.4, 1.1, -1.65);
+      this.group.add(post);
+
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), this._materials.hazardRed.clone());
+      lamp.position.set(pit.x1 - 2.4, 2.35, -1.65);
+      this.group.add(lamp);
+      this._pitBeacons.push(lamp);
+    }
+
+    // Roadside glowing amber kilometer markers (skip inside pits)
     for (let x = -8; x <= this.goalX - 6; x += 14) {
+      if (this.isOverPit(x)) continue;
       const post = new THREE.Mesh(
         new THREE.BoxGeometry(0.24, 1.4, 0.24),
         this._materials.barricade
@@ -209,6 +299,17 @@ export class WastelandStage {
     return false;
   }
 
+  /**
+   * Returns true when world X lies over an open wasteland chasm pit
+   * (with a forgiving 0.55-unit edge margin so tires can launch cleanly off the lip).
+   */
+  isOverPit(x) {
+    for (const pit of this.pits) {
+      if (x > pit.x1 + 0.55 && x < pit.x2 - 0.55) return true;
+    }
+    return false;
+  }
+
   resetCanisters() {
     for (const c of this.canisters) {
       c.alive = true;
@@ -260,33 +361,33 @@ export class WastelandStage {
     this.waveBannerText = 'STAGE 1 // WASTELAND ASSAULT';
     this.waveBannerTimer = 3.2;
 
-    // 1. Spawn Wasteland Obstacles (destructible barricades + jumpable plasma spike traps)
-    const barricadeXs = [24, 54, 86, 118, 142];
+    // 1. Spawn Painterly Wasteland Obstacles (barricades + electrified plasma hazard pylons, avoiding pits)
+    const barricadeXs = [24, 64, 114, 166, 218, 260];
     for (const bx of barricadeXs) {
       this._spawnBarricade(bx);
     }
-    const spikeXs = [38, 70, 102, 130];
+    const spikeXs = [33, 78, 130, 182, 228, 268];
     for (const sx of spikeXs) {
       this._spawnSpikeTrap(sx);
     }
 
-    // 2. Spawn Explosive Fuel Barrels near ambush zones
-    const barrelXs = [28, 60, 92, 124, 146];
+    // 2. Spawn Explosive Plasma Fuel Barrels near ambush zones
+    const barrelXs = [28, 69, 119, 171, 222, 264];
     for (const cx of barrelXs) {
       this._spawnBarrel(cx);
     }
 
-    // 3. Spawn Enemy Androids & Mechanised Creatures along the highway!
-    const houndXs = [18, 44, 76, 108, 136, 150];
+    // 3. Spawn Enemy Androids & Mechanised Creatures across the extended wasteland highway!
+    const houndXs = [26, 58, 108, 160, 212, 256, 272];
     for (const hx of houndXs) this._spawnRoboHound(hx);
 
-    const androidXs = [30, 58, 90, 122, 148];
+    const androidXs = [30, 72, 124, 176, 224, 266];
     for (const ax of androidXs) this._spawnAndroid(ax);
 
-    const spiderXs = [48, 98, 138];
+    const spiderXs = [55, 118, 186, 254];
     for (const sx of spiderXs) this._spawnWastelandSpider(sx);
 
-    const droneXs = [36, 78, 116, 152];
+    const droneXs = [46, 96, 148, 200, 245, 274];
     for (const dx of droneXs) this._spawnWastelandDrone(dx, 4.4 + Math.random() * 1.8);
   }
 
@@ -305,48 +406,54 @@ export class WastelandStage {
 
   _spawnBarricade(x) {
     const g = new THREE.Group();
-    const block = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.65, 2.2), this._materials.barricade);
-    block.position.y = 0.825;
-    g.add(block);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 2.26), this._materials.hazardOrange);
-    stripe.position.y = 1.35;
-    g.add(stripe);
-    g.position.set(x, 0, 0.1);
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._textures.barricade,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    const sprite = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.55), mat);
+    sprite.position.y = 0.78;
+    g.add(sprite);
+    g.position.set(x, 0, 0.22);
     this.group.add(g);
-    this.obstacles.push({ type: 'barricade', mesh: g, x, y: 0.85, halfW: 0.72, halfH: 0.85, hp: 55, alive: true });
+    this.obstacles.push({ type: 'barricade', mesh: g, x, y: 0.78, halfW: 1.05, halfH: 0.78, hp: 55, alive: true });
   }
 
   _spawnSpikeTrap(x) {
     const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 2.0), this._materials.barricade);
-    base.position.y = 0.125;
-    g.add(base);
-    for (let sx = -0.9; sx <= 0.9; sx += 0.45) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.72, 6), this._materials.hazardRed);
-      spike.position.set(sx, 0.56, 0);
-      g.add(spike);
-    }
-    g.position.set(x, 0, 0.15);
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._textures.hazard,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    const sprite = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.55), mat);
+    sprite.position.y = 0.76;
+    g.add(sprite);
+    g.position.set(x, 0, 0.24);
     this.group.add(g);
-    this.obstacles.push({ type: 'spikes', mesh: g, x, y: 0.45, halfW: 1.25, halfH: 0.45, hp: 9999, alive: true });
+    this.obstacles.push({ type: 'spikes', mesh: g, x, y: 0.72, halfW: 0.95, halfH: 0.72, hp: 9999, alive: true });
   }
 
   _spawnBarrel(x) {
     const g = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.05, 10), this._materials.canisterCore);
-    g.add(core);
-    for (const dy of [-0.52, 0.52]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.16, 10), this._materials.canisterFrame);
-      cap.position.y = dy;
-      g.add(cap);
-    }
-    g.position.set(x, 0.62, 0.15);
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._textures.barrel,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    const sprite = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.55), mat);
+    sprite.position.y = 0.16;
+    g.add(sprite);
+    g.position.set(x, 0.62, 0.25);
     this.group.add(g);
     this.canisters.push({
       mesh: g,
       x,
       y: 0.62,
-      radius: 0.7,
+      radius: 0.75,
       hp: 24,
       alive: true,
       respawnTimer: 9999
@@ -563,6 +670,12 @@ export class WastelandStage {
     if (this.portalMesh) {
       this.portalMesh.material.opacity = 0.28 + Math.sin(elapsedTime * 4) * 0.12;
     }
+    if (this._pitBeacons) {
+      const blink = Math.sin(elapsedTime * 9) > 0;
+      for (const lamp of this._pitBeacons) {
+        lamp.material.color.set(blink ? '#ff2e4c' : '#ffaa22');
+      }
+    }
 
     // Check reaching Orbital Airlock Gate -> Complete Stage 1!
     if (tanker.x >= this.goalX - 2.6) {
@@ -621,7 +734,12 @@ export class WastelandStage {
           // Fast galloping mechanised creature that lunges at the Tanker!
           const dir = Math.sign(dx) || -1;
           e.vx += (dir * 6.8 - e.vx) * Math.min(1, dt * 4);
-          e.x += e.vx * dt;
+          const nextHx = e.x + e.vx * dt;
+          if (!this.isOverPit(nextHx) || e.y > 1.2) {
+            e.x = nextHx;
+          } else {
+            e.vx = 0;
+          }
           e.lungeTimer -= dt;
           if (e.lungeTimer <= 0 && Math.abs(dx) < 9.5 && e.y <= 0.95) {
             e.vy = 8.4;
@@ -642,7 +760,9 @@ export class WastelandStage {
           if (Math.abs(dx) > 13) e.vx = e.facing * 4.2;
           else if (Math.abs(dx) < 7) e.vx = -e.facing * 2.8;
           else e.vx *= 0.85;
-          e.x += e.vx * dt;
+          const nextAx = e.x + e.vx * dt;
+          if (!this.isOverPit(nextAx)) e.x = nextAx;
+          else e.vx = 0;
           e.mesh.position.set(e.x, e.y, 0.16);
           e.mesh.rotation.y = e.facing === 1 ? Math.PI : 0;
           if (e.mesh.userData?.animTex) {
@@ -662,7 +782,9 @@ export class WastelandStage {
         } else if (e.type === 'spider') {
           const dir = Math.abs(dx) > 6 ? Math.sign(dx) : -Math.sign(dx) * 0.4;
           e.vx += (dir * 4.0 - e.vx) * Math.min(1, dt * 3.5);
-          e.x += e.vx * dt;
+          const nextSx = e.x + e.vx * dt;
+          if (!this.isOverPit(nextSx)) e.x = nextSx;
+          else e.vx = 0;
           e.mesh.position.set(e.x, e.y, 0.15);
           e.mesh.rotation.y = dx >= 0 ? 0 : Math.PI;
           if (e.mesh.userData?.animTex && Math.abs(e.vx) > 0.3) {

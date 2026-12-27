@@ -78,9 +78,8 @@ export class Tanker {
       alphaTest: 0.08,
       side: THREE.DoubleSide
     });
-    this.spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.8), mat);
-    // Boots/tires rest cleanly on top of floorY = 0
-    this.spriteMesh.position.set(0, 0.24, 0);
+    this.spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 2.18), mat);
+    this.spriteMesh.position.set(0, 0.14, 0.02);
     this.modelPivot.add(this.spriteMesh);
 
     // G-DRIVE Ram-Boost Energy Shield bubble
@@ -101,23 +100,79 @@ export class Tanker {
     this.shieldMesh.visible = false;
     this.modelPivot.add(this.shieldMesh);
 
-    // Twin underside thruster cones for jumping over wasteland obstacles
-    const jetMat = new THREE.MeshBasicMaterial({
-      color: '#4deeff',
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+    // Defined Mechanical Underside Jump-Thruster Pods + Rear Afterburner Booster
+    const podMetal = new THREE.MeshStandardMaterial({
+      color: '#2e3c4e',
+      metalness: 0.78,
+      roughness: 0.34
     });
+    const podRimMat = new THREE.MeshBasicMaterial({ color: '#45f0ff' });
+    this.plumeTex = TextureFactory.createThrusterPlumeSheet('#ffffff', '#28e8ff', 'rgba(0,170,255,0)', 4);
+    this.boostPlumeTex = TextureFactory.createThrusterPlumeSheet('#ffffff', '#ff9b30', 'rgba(255,90,20,0)', 4);
+    const plumeMat = new THREE.MeshBasicMaterial({
+      map: this.plumeTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
     this.jetFlames = [];
-    for (const jx of [-1.2, 1.05]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.05, 8), jetMat);
-      cone.rotation.x = Math.PI;
-      cone.position.set(jx, -1.15, -0.02);
-      cone.visible = false;
-      this.modelPivot.add(cone);
-      this.jetFlames.push(cone);
+    this.thrusterPods = [];
+    for (const jx of [-1.28, 1.15]) {
+      const pod = new THREE.Group();
+      pod.position.set(jx, -0.58, -0.04);
+
+      // Sleek tapered underside repulsor thruster bell tucked beneath the hover-skirt
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.32, 12), podMetal);
+      nozzle.position.y = -0.14;
+      pod.add(nozzle);
+
+      // Glowing cyan anti-grav emitter ring inside nozzle
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 12), podRimMat);
+      ring.position.y = -0.28;
+      pod.add(ring);
+
+      // 4-frame animated plasma repulsor plume sprite
+      const flame = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 1.85), plumeMat);
+      flame.position.set(0, -1.16, 0.02);
+      flame.visible = false;
+      pod.add(flame);
+
+      this.modelPivot.add(pod);
+      this.thrusterPods.push(pod);
+      this.jetFlames.push(flame);
     }
+
+    // Rear Horizontal Afterburner Booster Nozzle tucked cleanly into the rear hull
+    const rearPod = new THREE.Group();
+    rearPod.position.set(-2.45, -0.04, -0.04);
+    const rearNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 0.36, 12), podMetal);
+    rearNozzle.rotation.z = -Math.PI * 0.5;
+    rearNozzle.position.x = -0.16;
+    rearPod.add(rearNozzle);
+    const rearRing = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 12), podRimMat);
+    rearRing.rotation.z = -Math.PI * 0.5;
+    rearRing.position.x = -0.32;
+    rearPod.add(rearRing);
+
+    const rearFlameMat = new THREE.MeshBasicMaterial({
+      map: this.boostPlumeTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this.rearBoostFlame = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.35), rearFlameMat);
+    this.rearBoostFlame.rotation.z = -Math.PI * 0.5;
+    this.rearBoostFlame.position.set(-1.38, 0, 0.02);
+    this.rearBoostFlame.visible = false;
+    rearPod.add(this.rearBoostFlame);
+    this.modelPivot.add(rearPod);
+
+    this.thrusterLight = new THREE.PointLight('#2eeeff', 0, 10, 1.5);
+    this.thrusterLight.position.set(0, -1.4, 0.5);
+    this.modelPivot.add(this.thrusterLight);
 
     // Roof plasma cannon muzzle flash sprite
     const flashTex = TextureFactory.createStarburstSprite('#ffffff', '#4df4ff', 'rgba(0,180,255,0)');
@@ -181,6 +236,7 @@ export class Tanker {
     this.damageFlash = 0;
     this.pitch = 0;
     this.recoilOffset = 0;
+    this.lastSafeX = 0;
     this.root.position.set(this.x, this.y, 0.42);
     this.modelPivot.rotation.set(0, 0, 0);
   }
@@ -278,7 +334,9 @@ export class Tanker {
     const wasGrounded = this.grounded;
     this.grounded = false;
 
-    if (this.y - this.halfH <= bounds.floorY) {
+    const overPit = typeof stage.isOverPit === 'function' ? stage.isOverPit(this.x) : false;
+
+    if (!overPit && this.y - this.halfH <= bounds.floorY && this.y > -0.8) {
       if (!wasGrounded && this.vy < -6) {
         this.pitch = -0.09; // Suspension compression on landing
         this.sceneManager?.addShake(0.14);
@@ -286,6 +344,24 @@ export class Tanker {
       this.y = bounds.floorY + this.halfH;
       this.vy = 0;
       this.grounded = true;
+      // Record safe solid highway position (with margin away from pit edge)
+      if (!stage.isOverPit?.(this.x - 1.8) && !stage.isOverPit?.(this.x + 1.8)) {
+        this.lastSafeX = this.x;
+      }
+    } else if (this.y < -3.6) {
+      // Fell into a wasteland highway chasm -> hull damage + emergency thruster recovery to last safe ledge!
+      this.boostActive = false;
+      this.invulnTimer = 0;
+      this.takeDamage(28);
+      this.sceneManager?.addShake(0.5);
+      if (this.health > 0) {
+        this.x = this.lastSafeX;
+        this.y = bounds.floorY + this.halfH + 2.6;
+        this.vx = 0;
+        this.vy = 7.5;
+        this.jetFuel = 1.0;
+        this.audio?.playJump();
+      }
     }
 
     // 1. Rapid-Fire Roof Plasma Cannon (infinite vehicle generator!)
@@ -322,17 +398,18 @@ export class Tanker {
       }
     }
 
-    // Suspension pitch, highway rumble & recoil animation
+    // Hovercraft float bob, aerodynamic pitch & recoil animation
+    const hoverBob = this.grounded ? 0.3 + Math.sin(elapsedTime * 5.2) * 0.08 : 0;
     const targetPitch = this.grounded
-      ? Math.sin(elapsedTime * 16) * (Math.abs(this.vx) > 0.8 ? 0.018 : 0.004)
-      : Math.max(-0.14, Math.min(0.16, this.vy * 0.014));
-    this.pitch += (targetPitch - this.pitch) * Math.min(1, dt * 10);
+      ? -this.vx * 0.0055 * this.facing + Math.sin(elapsedTime * 3.4) * 0.014
+      : Math.max(-0.15, Math.min(0.18, this.vy * 0.015));
+    this.pitch += (targetPitch - this.pitch) * Math.min(1, dt * 9);
     this.recoilOffset += (0 - this.recoilOffset) * Math.min(1, dt * 18);
 
     this.spriteMesh.position.x = -this.recoilOffset;
     this.modelPivot.rotation.z = this.pitch;
     this.modelPivot.rotation.y = this.facing === 1 ? 0 : Math.PI;
-    this.root.position.set(this.x, this.y, 0.42);
+    this.root.position.set(this.x, this.y + hoverBob, 0.42);
 
     // Visual VFX updates
     this.shieldMesh.visible = this.boostActive;
@@ -340,11 +417,36 @@ export class Tanker {
       this.shieldMesh.material.opacity = 0.35 + Math.sin(elapsedTime * 18) * 0.15;
     }
 
-    for (const cone of this.jetFlames) {
-      cone.visible = this.isJetpacking || (!this.grounded && this.vy > 1.2);
-      if (cone.visible) {
-        cone.scale.set(1, 0.85 + Math.random() * 0.6, 1);
+    // Animate 4-frame plasma thruster plumes (continuous hover repulsors + full flare on jump/hover)
+    const plumeFrame = Math.floor(elapsedTime * 28) % 4;
+    if (this.plumeTex) this.plumeTex.offset.x = plumeFrame * 0.25;
+    if (this.boostPlumeTex) this.boostPlumeTex.offset.x = ((plumeFrame + 1) % 4) * 0.25;
+
+    const jetsFiring = this.isJetpacking || (!this.grounded && this.vy > 1.0);
+    for (const flame of this.jetFlames) {
+      flame.visible = true;
+      if (jetsFiring) {
+        const sc = this.isJetpacking ? 1.25 : 1.05;
+        flame.scale.set(sc, sc + Math.random() * 0.3, 1);
+      } else {
+        // Continuous anti-grav hover repulsor glow while cruising/hovering
+        const idleSc = 0.46 + Math.sin(elapsedTime * 18) * 0.05;
+        flame.scale.set(0.75, idleSc, 1);
       }
+    }
+
+    const movingFast = Math.abs(this.vx) > 2.2;
+    if (this.rearBoostFlame) {
+      this.rearBoostFlame.visible = this.boostActive || movingFast;
+      if (this.boostActive) {
+        this.rearBoostFlame.scale.set(1.4, 1.4 + Math.random() * 0.3, 1);
+      } else if (movingFast) {
+        const spdRatio = Math.min(1, Math.abs(this.vx) / 12);
+        this.rearBoostFlame.scale.set(0.65, 0.45 + spdRatio * 0.48 + Math.random() * 0.12, 1);
+      }
+    }
+    if (this.thrusterLight) {
+      this.thrusterLight.intensity = jetsFiring ? 4.0 : this.boostActive ? 3.5 : 1.6;
     }
 
     if (this.muzzleTimer > 0) {

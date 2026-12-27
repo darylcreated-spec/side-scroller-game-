@@ -336,4 +336,167 @@ export class TextureFactory {
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
+
+  /**
+   * 4-frame animated horizontal plasma/laser bolt sprite sheet (512x128).
+   * Each frame pulses with shifting electric arcs, Mach rings, and tapered ion wake.
+   */
+  static createBoltSpriteSheet(
+    coreColor = '#ffffff',
+    midColor = '#2eeeff',
+    outerRgba = 'rgba(0, 180, 255, 0)',
+    frames = 4
+  ) {
+    const fw = 128;
+    const fh = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = fw * frames;
+    canvas.height = fh;
+    const ctx = canvas.getContext('2d');
+
+    for (let f = 0; f < frames; f++) {
+      const ox = f * fw;
+      const cy = fh * 0.5;
+      const phase = (f / frames) * Math.PI * 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, 0, fw, fh);
+      ctx.clip();
+
+      // Outer elongated energy aura
+      const aura = ctx.createRadialGradient(ox + 88, cy, 4, ox + 66, cy, 60);
+      aura.addColorStop(0, coreColor);
+      aura.addColorStop(0.28, midColor);
+      aura.addColorStop(1, outerRgba);
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.ellipse(ox + 66, cy, 58, 22 + Math.sin(phase) * 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tapered ion wake trail
+      const wakeGrad = ctx.createLinearGradient(ox + 6, cy, ox + 114, cy);
+      wakeGrad.addColorStop(0, outerRgba);
+      wakeGrad.addColorStop(0.45, midColor);
+      wakeGrad.addColorStop(0.88, coreColor);
+      wakeGrad.addColorStop(1, outerRgba);
+      ctx.fillStyle = wakeGrad;
+      ctx.beginPath();
+      ctx.moveTo(ox + 8, cy);
+      ctx.quadraticCurveTo(ox + 64, cy - (10 + Math.cos(phase) * 2.5), ox + 116, cy);
+      ctx.quadraticCurveTo(ox + 64, cy + (10 + Math.cos(phase) * 2.5), ox + 8, cy);
+      ctx.fill();
+
+      // Animated crackling plasma arcs along the bolt
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      for (let i = 0; i <= 7; i++) {
+        const px = ox + 22 + i * 12;
+        const amp = i === 0 || i === 7 ? 0 : (i % 2 === 0 ? 1 : -1) * (5 + ((i + f) % 3) * 3);
+        const py = cy + amp * Math.sin(phase + i * 1.1);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Pulsing spearhead energy ring
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = midColor;
+      ctx.lineWidth = 2.6;
+      const ringX = ox + 78 + Math.sin(phase) * 7;
+      ctx.beginPath();
+      ctx.ellipse(ringX, cy, 5, 13 + Math.cos(phase) * 2.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Hot white spearhead tip
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.ellipse(ox + 92, cy, 24, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(1 / frames, 1);
+    return tex;
+  }
+
+  /**
+   * 4-frame animated plasma thruster plume strip (256x128) pointing downward.
+   */
+  static createThrusterPlumeSheet(
+    coreColor = '#ffffff',
+    midColor = '#28e8ff',
+    outerRgba = 'rgba(0, 170, 255, 0)',
+    frames = 4
+  ) {
+    const fw = 64;
+    const fh = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = fw * frames;
+    canvas.height = fh;
+    const ctx = canvas.getContext('2d');
+
+    for (let f = 0; f < frames; f++) {
+      const ox = f * fw;
+      const cx = ox + fw * 0.5;
+      const phase = (f / frames) * Math.PI * 2;
+      const len = 94 + Math.sin(phase) * 18;
+      const w = 18 + Math.cos(phase * 2) * 3.5;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, 0, fw, fh);
+      ctx.clip();
+
+      // Outer plasma exhaust cone
+      const grad = ctx.createLinearGradient(cx, 4, cx, len + 18);
+      grad.addColorStop(0, coreColor);
+      grad.addColorStop(0.28, midColor);
+      grad.addColorStop(1, outerRgba);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, 6);
+      ctx.quadraticCurveTo(cx - w * 0.85, len * 0.55, cx, len + 16);
+      ctx.quadraticCurveTo(cx + w * 0.85, len * 0.55, cx + w, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Hot inner Mach-diamond core
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.moveTo(cx - w * 0.45, 6);
+      ctx.lineTo(cx, len * 0.62);
+      ctx.lineTo(cx + w * 0.45, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Animated shock-diamond rings
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.8;
+      for (let d = 0; d < 2; d++) {
+        const dy = 24 + d * 28 + ((f * 7) % 14);
+        const rw = (11 - d * 3.5);
+        ctx.beginPath();
+        ctx.ellipse(cx, dy, rw, 3.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(1 / frames, 1);
+    return tex;
+  }
 }
