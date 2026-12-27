@@ -646,7 +646,7 @@ export class WeaponSystem {
         this.spawnSparks(b.x, b.y, '#ff4d6d', 4);
       }
 
-      // Check platform occlusion
+      // Check platform occlusion & Stage 1 Barricade Cover (barricades block enemy laser fire too!)
       if (!hit) {
         for (const p of level.platforms) {
           if (
@@ -655,6 +655,16 @@ export class WeaponSystem {
           ) {
             hit = true;
             this.spawnSparks(b.x, b.y, '#ff4d6d', 4);
+            break;
+          }
+        }
+      }
+      if (!hit && Array.isArray(level.obstacles)) {
+        for (const o of level.obstacles) {
+          if (!o.alive || o.type !== 'barricade') continue;
+          if (Math.abs(b.x - o.x) < o.halfW && Math.abs(b.y - o.y) < o.halfH) {
+            hit = true;
+            this.spawnSparks(b.x, b.y, '#ff9944', 5);
             break;
           }
         }

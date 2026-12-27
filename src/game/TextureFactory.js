@@ -445,38 +445,38 @@ export class TextureFactory {
     hCanvas.height = h;
     const hCtx = hCanvas.getContext('2d');
 
-    // Base twilight cracked concrete matching wasteland_bg.jpg
-    cCtx.fillStyle = '#4e4543';
+    // Base warm twilight wasteland asphalt & dusty sand matching wasteland_bg.jpg dunes
+    cCtx.fillStyle = '#47362e';
     cCtx.fillRect(0, 0, w, h);
     hCtx.fillStyle = '#a8a8a8';
     hCtx.fillRect(0, 0, w, h);
 
-    // Subtle concrete aggregate grit & dusty ochre patches
-    for (let i = 0; i < 480; i++) {
+    // Subtle dusty ochre sand patches & dark basalt grit
+    for (let i = 0; i < 520; i++) {
       const px = Math.random() * w;
       const py = Math.random() * h;
-      const r = 1 + Math.random() * 5;
-      const isSand = Math.random() < 0.35;
+      const r = 1 + Math.random() * 6;
+      const isSand = Math.random() < 0.45;
       cCtx.fillStyle = isSand
-        ? `rgba(116, 82, 58, ${(0.08 + Math.random() * 0.16).toFixed(2)})`
-        : `rgba(34, 30, 32, ${(0.08 + Math.random() * 0.16).toFixed(2)})`;
-      cCtx.fillRect(px, py, r * 2, r);
+        ? `rgba(134, 88, 58, ${(0.12 + Math.random() * 0.22).toFixed(2)})`
+        : `rgba(32, 22, 19, ${(0.12 + Math.random() * 0.2).toFixed(2)})`;
+      cCtx.fillRect(px, py, r * 2.2, r);
       hCtx.fillStyle = isSand ? 'rgba(185,185,185,0.22)' : 'rgba(95,95,95,0.22)';
       hCtx.fillRect(px, py, r * 2, r);
     }
 
-    // Windblown warm desert sand drift along rear & front road edges
-    const topSand = cCtx.createLinearGradient(0, 0, 0, 56);
-    topSand.addColorStop(0, 'rgba(114, 77, 52, 0.82)');
-    topSand.addColorStop(1, 'rgba(114, 77, 52, 0)');
+    // Windblown warm desert sand drift along rear & front road edges to fuse with dunes
+    const topSand = cCtx.createLinearGradient(0, 0, 0, 74);
+    topSand.addColorStop(0, 'rgba(128, 82, 52, 0.92)');
+    topSand.addColorStop(1, 'rgba(128, 82, 52, 0)');
     cCtx.fillStyle = topSand;
-    cCtx.fillRect(0, 0, w, 56);
+    cCtx.fillRect(0, 0, w, 74);
 
-    const botSand = cCtx.createLinearGradient(0, h - 42, 0, h);
-    botSand.addColorStop(0, 'rgba(96, 65, 45, 0)');
-    botSand.addColorStop(1, 'rgba(72, 48, 36, 0.72)');
+    const botSand = cCtx.createLinearGradient(0, h - 48, 0, h);
+    botSand.addColorStop(0, 'rgba(72, 46, 34, 0)');
+    botSand.addColorStop(1, 'rgba(42, 28, 22, 0.85)');
     cCtx.fillStyle = botSand;
-    cCtx.fillRect(0, h - 42, w, 42);
+    cCtx.fillRect(0, h - 48, w, 48);
 
     // Slab expansion seams
     cCtx.strokeStyle = '#241f20';

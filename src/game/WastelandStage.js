@@ -77,11 +77,13 @@ export class WastelandStage {
       spider: loadStrip('spider', '/assets/sprites/spider_crawl.png'),
       drone: loadStrip('drone', '/assets/sprites/drone_hover.png')
     };
+    // Crop off the bottom 28% of wasteland_bg.jpg (its painted road) so ONLY the twilight sky,
+    // orbital ring, ruined towers, crashed cruiser & dunes render on a zero-seam parallax horizon!
     this._textures.bg.colorSpace = THREE.SRGBColorSpace;
-    this._textures.bg.wrapS = THREE.MirroredRepeatWrapping;
+    this._textures.bg.wrapS = THREE.ClampToEdgeWrapping;
     this._textures.bg.wrapT = THREE.ClampToEdgeWrapping;
-    this._textures.bg.repeat.set(9, 1);
-    this._textures.bg.offset.set(0.45, 0);
+    this._textures.bg.repeat.set(1, 0.72);
+    this._textures.bg.offset.set(0, 0.28);
     for (const k of ['barricade', 'hazard', 'barrel']) {
       this._textures[k].colorSpace = THREE.SRGBColorSpace;
       this._textures[k].minFilter = THREE.LinearMipmapLinearFilter;
@@ -118,36 +120,35 @@ export class WastelandStage {
     const length = this.bounds.maxX - this.bounds.minX + 28;
     const centerX = (this.bounds.minX + this.bounds.maxX) * 0.5;
 
-    // 1. Panoramic Painted Twilight Wasteland Backdrop
-    // Aligned vertically so the painted desert dunes & crashed cruiser rise seamlessly behind the 3D road deck!
-    const bgPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(length + 18, 16.4),
-      new THREE.MeshBasicMaterial({ map: this._textures.bg, color: '#e6dfd9' })
+    // 1. Zero-Seam Panoramic Twilight Wasteland Parallax Horizon (tracks camera smoothly — zero mirror seam!)
+    this.bgPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(54, 15.6),
+      new THREE.MeshBasicMaterial({ map: this._textures.bg, color: '#eadfd5' })
     );
-    bgPlane.position.set(centerX, 7.15, -3.6);
-    this.group.add(bgPlane);
+    this.bgPlane.position.set(10, 6.85, -5.2);
+    this.group.add(this.bgPlane);
 
-    // Soft twilight desert dust-haze strip along the rear edge of the highway to fuse 3D road & 2D dunes
+    // Warm desert dust-haze gradient along the rear road edge so the 3D cracked road melts into the dunes
     const hazeCanvas = document.createElement('canvas');
     hazeCanvas.width = 64;
     hazeCanvas.height = 128;
     const hCtx = hazeCanvas.getContext('2d');
     const hGrad = hCtx.createLinearGradient(0, 0, 0, 128);
-    hGrad.addColorStop(0, 'rgba(62, 42, 34, 0)');
-    hGrad.addColorStop(0.55, 'rgba(72, 48, 36, 0.55)');
-    hGrad.addColorStop(1, 'rgba(46, 34, 30, 0.92)');
+    hGrad.addColorStop(0, 'rgba(92, 58, 38, 0)');
+    hGrad.addColorStop(0.55, 'rgba(84, 52, 34, 0.58)');
+    hGrad.addColorStop(1, 'rgba(54, 34, 24, 0.94)');
     hCtx.fillStyle = hGrad;
     hCtx.fillRect(0, 0, 64, 128);
     const hazeTex = new THREE.CanvasTexture(hazeCanvas);
     hazeTex.colorSpace = THREE.SRGBColorSpace;
     const horizonBlend = new THREE.Mesh(
-      new THREE.PlaneGeometry(length + 18, 2.2),
+      new THREE.PlaneGeometry(length + 18, 2.4),
       new THREE.MeshBasicMaterial({ map: hazeTex, transparent: true, depthWrite: false })
     );
-    horizonBlend.position.set(centerX, 0.85, -3.15);
+    horizonBlend.position.set(centerX, 0.9, -3.45);
     this.group.add(horizonBlend);
 
-    // 2. Segmented Cracked Wasteland Concrete Highway Deck (matching the wasteland_bg.jpg road palette!)
+    // 2. Segmented Cracked Wasteland Asphalt & Sand Highway Deck (warm desert palette matched to dunes!)
     const segments = [];
     let curX = this.bounds.minX - 14;
     for (const pit of this.pits) {
@@ -157,14 +158,16 @@ export class WastelandStage {
     segments.push({ x1: curX, x2: this.bounds.maxX + 14 });
 
     const sideRockMat = new THREE.MeshStandardMaterial({
-      color: '#2b2322',
-      metalness: 0.15,
-      roughness: 0.92
+      color: '#2b1e19',
+      emissive: '#140b08',
+      metalness: 0.08,
+      roughness: 0.95
     });
     const cliffTrimMat = new THREE.MeshStandardMaterial({
-      color: '#3c312e',
-      metalness: 0.25,
-      roughness: 0.85
+      color: '#4a352a',
+      emissive: '#1a0f0a',
+      metalness: 0.14,
+      roughness: 0.9
     });
 
     for (const seg of segments) {
@@ -174,9 +177,10 @@ export class WastelandStage {
       const topRoadMat = new THREE.MeshStandardMaterial({
         map: roadTex.map,
         normalMap: roadTex.normalMap,
-        color: '#b8a89e',
-        metalness: 0.12,
-        roughness: 0.88
+        color: '#cfa98e',
+        emissive: '#24150d',
+        metalness: 0.08,
+        roughness: 0.92
       });
 
       // Box materials: [+x, -x, +y (top road), -y, +z (front cliff face), -z]
@@ -192,7 +196,7 @@ export class WastelandStage {
       this.group.add(bank);
     }
 
-    // Visual Chasm Pits: jagged warning lips, soft gradient abyss haze, and jump warning beacons
+    // Visual Chasm Pits: weathered caution lip strips, soft gradient abyss glow & holographic JUMP >>> chevrons
     this._pitBeacons = [];
     const pitCanvas = document.createElement('canvas');
     pitCanvas.width = 128;
@@ -200,8 +204,8 @@ export class WastelandStage {
     const pCtx = pitCanvas.getContext('2d');
     const pGrad = pCtx.createLinearGradient(0, 0, 0, 128);
     pGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    pGrad.addColorStop(0.35, 'rgba(255, 78, 30, 0.28)');
-    pGrad.addColorStop(1, 'rgba(255, 120, 38, 0.72)');
+    pGrad.addColorStop(0.35, 'rgba(255, 86, 32, 0.25)');
+    pGrad.addColorStop(1, 'rgba(255, 130, 42, 0.65)');
     pCtx.fillStyle = pGrad;
     pCtx.fillRect(0, 0, 128, 128);
     const pitTex = new THREE.CanvasTexture(pitCanvas);
@@ -213,6 +217,25 @@ export class WastelandStage {
       depthWrite: false,
       side: THREE.DoubleSide
     });
+
+    // Holographic floating "JUMP >>>" chevron sign texture (replaces flat grey boxes!)
+    const jCanvas = document.createElement('canvas');
+    jCanvas.width = 256;
+    jCanvas.height = 96;
+    const jCtx = jCanvas.getContext('2d');
+    jCtx.clearRect(0, 0, 256, 96);
+    jCtx.strokeStyle = '#ff9838';
+    jCtx.lineWidth = 4;
+    jCtx.strokeRect(8, 10, 240, 76);
+    jCtx.fillStyle = 'rgba(28, 14, 8, 0.65)';
+    jCtx.fillRect(10, 12, 236, 72);
+    jCtx.font = '800 32px "Segoe UI", system-ui, sans-serif';
+    jCtx.textAlign = 'center';
+    jCtx.fillStyle = '#ffbe44';
+    jCtx.fillText('JUMP >>>', 128, 59);
+    const jumpSignTex = new THREE.CanvasTexture(jCanvas);
+    jumpSignTex.colorSpace = THREE.SRGBColorSpace;
+
     for (const pit of this.pits) {
       const pw = pit.x2 - pit.x1;
       const pcx = (pit.x1 + pit.x2) * 0.5;
@@ -222,40 +245,27 @@ export class WastelandStage {
       glow.position.set(pcx, -1.9, -0.35);
       this.group.add(glow);
 
-      // Warning hazard lip girders on both edges of the chasm
-      for (const edgeX of [pit.x1 - 0.35, pit.x2 + 0.35]) {
-        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 5.45), this._materials.hazardOrange);
-        lip.position.set(edgeX, -0.14, -0.8);
+      // Subtle weathered amber warning curbs flush with the broken road lips
+      for (const edgeX of [pit.x1 - 0.28, pit.x2 + 0.28]) {
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 5.65), this._materials.hazardOrange);
+        lip.position.set(edgeX, -0.05, -0.65);
         this.group.add(lip);
       }
 
-      // Flashing JUMP WARNING beacon right before each pit
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.2, 0.24), this._materials.barricade);
-      post.position.set(pit.x1 - 2.4, 1.1, -1.65);
-      this.group.add(post);
-
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), this._materials.hazardRed.clone());
-      lamp.position.set(pit.x1 - 2.4, 2.35, -1.65);
-      this.group.add(lamp);
-      this._pitBeacons.push(lamp);
-    }
-
-    // Roadside glowing amber kilometer markers (skip inside pits)
-    for (let x = -8; x <= this.goalX - 6; x += 14) {
-      if (this.isOverPit(x)) continue;
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 1.4, 0.24),
-        this._materials.barricade
+      // Floating holographic JUMP >>> chevron sign ahead of each chasm
+      const holoSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 0.95),
+        new THREE.MeshBasicMaterial({
+          map: jumpSignTex,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
       );
-      post.position.set(x, 0.7, -2.0);
-      this.group.add(post);
-
-      const beacon = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.22, 0.28),
-        this._materials.hazardOrange
-      );
-      beacon.position.set(x, 1.48, -2.0);
-      this.group.add(beacon);
+      holoSign.position.set(pit.x1 - 2.6, 2.35, -0.8);
+      this.group.add(holoSign);
+      this._pitBeacons.push(holoSign);
     }
 
     // 3. Spaceport Orbital Airlock Gate at goalX (end of Stage 1 -> enters Stage 2!)
@@ -394,30 +404,28 @@ export class WastelandStage {
     this.waveBannerText = 'STAGE 1 // WASTELAND ASSAULT';
     this.waveBannerTimer = 3.2;
 
-    // 1. Spawn Painterly Wasteland Obstacles (barricades + electrified plasma hazard pylons, avoiding pits)
-    const barricadeXs = [24, 64, 114, 166, 218, 260];
-    for (const bx of barricadeXs) {
-      this._spawnBarricade(bx);
-    }
-    const spikeXs = [33, 78, 130, 182, 228, 268];
-    for (const sx of spikeXs) {
-      this._spawnSpikeTrap(sx);
-    }
-
-    // 2. Spawn Explosive Plasma Fuel Barrels near ambush zones
-    const barrelXs = [28, 69, 119, 171, 222, 264];
-    for (const cx of barrelXs) {
-      this._spawnBarrel(cx);
+    // Purposeful Tactical Set-Pieces along the Wasteland Highway:
+    // Each Checkpoint pairs an Armored Barricade (cover for Androids & blocks enemy/player fire)
+    // with a Volatile Fuel Barrel right beside it (shoot barrel for instant chain-reaction breach!).
+    const checkpoints = [28, 72, 122, 174, 224, 264];
+    for (const cx of checkpoints) {
+      this._spawnBarricade(cx);
+      this._spawnBarrel(cx + 2.3); // Chain-reaction breach target right behind barricade!
+      this._spawnAndroid(cx + 4.4); // Droid taking tactical cover behind barricade!
     }
 
-    // 3. Spawn Enemy Androids & Mechanised Creatures across the extended wasteland highway!
-    const houndXs = [26, 58, 108, 160, 212, 256, 272];
+    // Suppressible Electrified Plasma Hazard Pylons guarding pit landings & approaches
+    // (Jump over them OR shoot them to short-circuit/disable for 3.5 seconds!)
+    const pylonXs = [58, 108, 160, 212, 255];
+    for (const px of pylonXs) {
+      this._spawnSpikeTrap(px);
+    }
+
+    // Mechanised Creatures & Aerial Interceptors flanking between checkpoints and over chasms
+    const houndXs = [21, 64, 114, 166, 218, 259];
     for (const hx of houndXs) this._spawnRoboHound(hx);
 
-    const androidXs = [30, 72, 124, 176, 224, 266];
-    for (const ax of androidXs) this._spawnAndroid(ax);
-
-    const spiderXs = [55, 118, 186, 254];
+    const spiderXs = [82, 134, 186, 271];
     for (const sx of spiderXs) this._spawnWastelandSpider(sx);
 
     const droneXs = [46, 96, 148, 200, 245, 274];
@@ -464,9 +472,35 @@ export class WastelandStage {
     const sprite = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.55), mat);
     sprite.position.y = 0.76;
     g.add(sprite);
+
+    // Pulsing crimson shock-field ring above pylon so threat is readable & disables when shot!
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: '#ff2e4c',
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const arc = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.92, 18), arcMat);
+    arc.position.set(0, 1.25, 0.04);
+    g.add(arc);
+
     g.position.set(x, 0, 0.24);
     this.group.add(g);
-    this.obstacles.push({ type: 'spikes', mesh: g, x, y: 0.72, halfW: 0.95, halfH: 0.72, hp: 9999, alive: true });
+    this.obstacles.push({
+      type: 'spikes',
+      mesh: g,
+      spriteMat: mat,
+      arcMesh: arc,
+      x,
+      y: 0.76,
+      halfW: 0.95,
+      halfH: 0.76,
+      hp: 9999,
+      disabledTimer: 0,
+      alive: true
+    });
   }
 
   _spawnBarrel(x) {
@@ -630,20 +664,26 @@ export class WastelandStage {
   }
 
   hitTest(bx, by, hitRadius, damage) {
-    // Allow shooting destructible roadblock barricades!
+    // Allow shooting destructible barricades AND suppressing/short-circuiting plasma hazard pylons!
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
-      if (!o.alive || o.type !== 'barricade') continue;
+      if (!o.alive) continue;
       if (Math.abs(bx - o.x) <= o.halfW + hitRadius && Math.abs(by - o.y) <= o.halfH + hitRadius) {
-        o.hp -= damage;
-        if (o.hp <= 0) {
-          o.alive = false;
-          this.group.remove(o.mesh);
-          this.obstacles.splice(i, 1);
-          this.score += 75;
-          return { killed: true, x: o.x, y: o.y };
+        if (o.type === 'barricade') {
+          o.hp -= damage;
+          if (o.hp <= 0) {
+            o.alive = false;
+            this.group.remove(o.mesh);
+            this.obstacles.splice(i, 1);
+            this.score += 100;
+            return { killed: true, x: o.x, y: o.y };
+          }
+          return { killed: false, x: bx, y: by };
+        } else if (o.type === 'spikes') {
+          // Shooting a Plasma Hazard Pylon shorts it out for 3.5s so you can cruise safely over it!
+          o.disabledTimer = 3.5;
+          return { killed: false, x: bx, y: by };
         }
-        return { killed: false, x: bx, y: by };
       }
     }
 
@@ -708,10 +748,16 @@ export class WastelandStage {
     if (this.portalMesh) {
       this.portalMesh.material.opacity = 0.28 + Math.sin(elapsedTime * 4) * 0.12;
     }
+    // Smooth slow-parallax panoramic horizon pan (zero seams across the entire 282-unit highway!)
+    if (this.bgPlane) {
+      const progress = Math.max(0, Math.min(1, tanker.x / this.goalX));
+      this.bgPlane.position.x = tanker.x + 2.4 + (0.5 - progress) * 14;
+    }
+
     if (this._pitBeacons) {
-      const blink = Math.sin(elapsedTime * 9) > 0;
-      for (const lamp of this._pitBeacons) {
-        lamp.material.color.set(blink ? '#ff2e4c' : '#ffaa22');
+      for (const sign of this._pitBeacons) {
+        sign.material.opacity = 0.58 + Math.sin(elapsedTime * 7.5) * 0.32;
+        sign.position.y = 2.35 + Math.sin(elapsedTime * 4) * 0.14;
       }
     }
 
@@ -721,12 +767,28 @@ export class WastelandStage {
       return;
     }
 
-    // 1. Update Obstacles (Collision + G-DRIVE Ram-Boost smash!)
+    // 1. Update Obstacles (Cover Barricades + Suppressible Plasma Hazard Pylons)
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
       if (!o.alive) continue;
-      const overlapX = Math.abs(tanker.x - o.x) < tanker.halfW * 0.82 + o.halfW;
-      const overlapY = tanker.y - tanker.halfH < o.y + o.halfH - 0.1;
+
+      if (o.type === 'spikes') {
+        if (o.disabledTimer > 0) {
+          o.disabledTimer -= dt;
+          if (o.arcMesh) o.arcMesh.visible = false;
+          if (o.spriteMat) o.spriteMat.color.set('#55606e');
+        } else {
+          if (o.arcMesh) {
+            o.arcMesh.visible = true;
+            const s = 0.85 + Math.sin(elapsedTime * 12 + o.x) * 0.22;
+            o.arcMesh.scale.set(s, s, 1);
+          }
+          if (o.spriteMat) o.spriteMat.color.set('#ffffff');
+        }
+      }
+
+      const overlapX = Math.abs(tanker.x - o.x) < tanker.halfW * 0.8 + o.halfW;
+      const overlapY = tanker.y - tanker.halfH < o.y + o.halfH - 0.15;
 
       if (overlapX && overlapY) {
         if (o.type === 'barricade' && tanker.boostActive) {
@@ -737,18 +799,38 @@ export class WastelandStage {
           this.score += 100;
           weaponSystem.spawnMiniBlast(o.x, o.y);
           this.audio?.playExplosion();
-        } else if (o.type === 'spikes') {
-          tanker.takeDamage(18);
-          tanker.vy = Math.max(tanker.vy, 6.0);
+        } else if (o.type === 'spikes' && o.disabledTimer <= 0) {
+          tanker.takeDamage(16);
+          tanker.vy = Math.max(tanker.vy, 7.2);
+          weaponSystem.spawnSparks(o.x, o.y + 0.5, '#ff3355', 10);
         } else if (o.type === 'barricade') {
-          // Solid stop + light bump damage
+          // Solid tactical barricade + ram-damage so player can also chip it down or jump over it
           const pushDir = tanker.x < o.x ? -1 : 1;
-          tanker.x = o.x + pushDir * (tanker.halfW * 0.82 + o.halfW + 0.05);
-          tanker.vx = pushDir * 2.5;
-          tanker.takeDamage(10);
+          tanker.x = o.x + pushDir * (tanker.halfW * 0.8 + o.halfW + 0.06);
+          tanker.vx = pushDir * 3.5;
+          tanker.takeDamage(8);
+          o.hp -= 18;
+          weaponSystem.spawnSparks(o.x, o.y, '#ffaa33', 8);
+          if (o.hp <= 0) {
+            o.alive = false;
+            this.group.remove(o.mesh);
+            this.obstacles.splice(i, 1);
+            this.score += 100;
+            weaponSystem.spawnMiniBlast(o.x, o.y);
+            this.audio?.playExplosion();
+          }
         }
       }
     }
+
+    const hitsBarricade = (nx, radius) => {
+      for (const o of this.obstacles) {
+        if (o.alive && o.type === 'barricade' && Math.abs(nx - o.x) < o.halfW + radius) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     // 2. Update Wasteland Enemies (only activate when within ~28 units of Tanker)
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -774,7 +856,7 @@ export class WastelandStage {
           const dir = Math.sign(dx) || -1;
           e.vx += (dir * 6.8 - e.vx) * Math.min(1, dt * 4);
           const nextHx = e.x + e.vx * dt;
-          if (!this.isOverPit(nextHx) || e.y > 1.2) {
+          if ((!this.isOverPit(nextHx) && !hitsBarricade(nextHx, 0.7)) || e.y > 1.35) {
             e.x = nextHx;
           } else {
             e.vx = 0;
@@ -810,7 +892,7 @@ export class WastelandStage {
           else if (Math.abs(dx) < 7) e.vx = -e.facing * 2.8;
           else e.vx *= 0.85;
           const nextAx = e.x + e.vx * dt;
-          if (!this.isOverPit(nextAx)) e.x = nextAx;
+          if (!this.isOverPit(nextAx) && !hitsBarricade(nextAx, 0.65)) e.x = nextAx;
           else e.vx = 0;
           e.mesh.position.set(e.x, e.y, 0.16);
           e.mesh.rotation.y = e.facing === 1 ? Math.PI : 0;
@@ -835,7 +917,7 @@ export class WastelandStage {
           const dir = Math.abs(dx) > 6 ? Math.sign(dx) : -Math.sign(dx) * 0.4;
           e.vx += (dir * 4.0 - e.vx) * Math.min(1, dt * 3.5);
           const nextSx = e.x + e.vx * dt;
-          if (!this.isOverPit(nextSx)) e.x = nextSx;
+          if (!this.isOverPit(nextSx) && !hitsBarricade(nextSx, 0.75)) e.x = nextSx;
           else e.vx = 0;
           e.mesh.position.set(e.x, e.y, 0.15);
           e.mesh.rotation.y = dx >= 0 ? 0 : Math.PI;

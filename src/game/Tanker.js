@@ -437,6 +437,12 @@ export class Tanker {
     const wasGrounded = this.grounded;
     this.grounded = false;
 
+    // Clamp altitude so the Hover-Tanker stays cleanly inside the viewport frame!
+    if (this.y > 7.6) {
+      this.y = 7.6;
+      if (this.vy > 0) this.vy = 0;
+    }
+
     const overPit = typeof stage.isOverPit === 'function' ? stage.isOverPit(this.x) : false;
 
     if (!overPit && this.y - this.halfH <= bounds.floorY && this.y > -0.8) {
@@ -467,13 +473,34 @@ export class Tanker {
       }
     }
 
-    // 1. Rapid-Fire Roof Twin Plasma Cannon with Alternating Animated Barrel Recoil!
+    // 1. Rapid-Fire Roof Twin Plasma Cannon with Alternating Animated Barrel Recoil
+    //    + Smart Gun-Depression Assist so ground targets, barricades, barrels & pylons are always hittable!
     if (input.fireHeld && this.fireCooldown <= 0) {
       this.activeBarrel = 1 - this.activeBarrel;
       const barrelY = this.activeBarrel === 0 ? 0.89 : 0.72;
       const muzzleX = this.x + this.facing * 1.72;
       const muzzleY = this.y + barrelY + (this.grounded ? 0.3 : 0);
-      const spreadY = (Math.random() - 0.5) * 0.65;
+
+      // Subtle gun-depression toward nearest hostile / barricade / barrel in front of the Hover-Tanker
+      let aimVy = -1.65; // Slight natural downward cant from roof turret toward road targets
+      let bestDist = 20;
+      const candidates = [
+        ...(stage.enemies || []),
+        ...(stage.canisters || []),
+        ...(stage.obstacles || [])
+      ];
+      for (const c of candidates) {
+        if (!c.alive) continue;
+        const cdx = (c.x - muzzleX) * this.facing;
+        if (cdx > 0.5 && cdx < bestDist) {
+          bestDist = cdx;
+          const t = cdx / 34.0;
+          const desiredVy = (c.y - muzzleY) / Math.max(0.08, t);
+          aimVy = Math.max(-10.5, Math.min(8.5, desiredVy));
+        }
+      }
+
+      const spreadY = aimVy + (Math.random() - 0.5) * 0.5;
       weaponSystem.firePlayerBolt(muzzleX, muzzleY, this.facing, spreadY, 34.0, 24);
       this.fireCooldown = 0.11;
       this.muzzleTimer = 0.065;
