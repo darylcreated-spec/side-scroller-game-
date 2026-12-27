@@ -21,9 +21,10 @@ export class InputManager {
     this._stickWasUp = false;
     this._stickPointerId = null;
 
-    // Edge-triggered queues
+    // Edge-triggered queues + jump input buffer (140ms) for crisp mobile joystick jumps
     this._flipQueued = false;
     this._jumpPressed = false;
+    this._jumpBufferUntil = 0;
     this._touchJumpPressed = false;
     this._pauseQueued = false;
     this._reloadQueued = false;
@@ -68,6 +69,7 @@ export class InputManager {
       }
       if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') {
         this._jumpPressed = true;
+        this._jumpBufferUntil = performance.now() + 140;
       }
       if (code === 'KeyP' || code === 'Escape') {
         this._pauseQueued = true;
@@ -168,14 +170,23 @@ export class InputManager {
 
   /**
    * Bind the 360-degree virtual joystick:
-   * Left/Right = Move, Up = Jump/Jetpack, Down = Crouch (and diagonal Crouch-Walk).
+   * Left/Right = Move, Up = Jump/Jetpack (with hysteresis + buffer), Down = Crouch.
    */
   bindThumbstick(baseEl, knobEl) {
     if (!baseEl || !knobEl) return;
-    const maxRadius = 42;
+
+    const resetStick = () => {
+      this._stickPointerId = null;
+      this.stickX = 0;
+      this.stickY = 0;
+      this._stickWasUp = false;
+      knobEl.style.transform = 'translate3d(0, 0, 0)';
+      baseEl.classList.remove('active');
+    };
 
     const updateStick = (clientX, clientY) => {
       const rect = baseEl.getBoundingClientRect();
+      const maxRadius = Math.max(28, rect.width * 0.42);
       const centerX = rect.left + rect.width * 0.5;
       const centerY = rect.top + rect.height * 0.5;
       let dx = clientX - centerX;
@@ -186,14 +197,17 @@ export class InputManager {
         dy = (dy / dist) * maxRadius;
       }
 
-      this.stickX = Math.abs(dx) < 8 ? 0 : dx / maxRadius;
-      this.stickY = Math.abs(dy) < 10 ? 0 : dy / maxRadius;
+      const deadzoneX = maxRadius * 0.16;
+      const deadzoneY = maxRadius * 0.18;
+      this.stickX = Math.abs(dx) < deadzoneX ? 0 : dx / maxRadius;
+      this.stickY = Math.abs(dy) < deadzoneY ? 0 : dy / maxRadius;
       knobEl.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
 
-      // Trigger jump edge when pushing joystick upward past threshold
-      const isUp = this.stickY < -0.45;
+      // Hysteresis on UP prevents mid-jump flicker / half-jumps on diagonal pushes!
+      const isUp = this._stickWasUp ? this.stickY < -0.2 : this.stickY < -0.34;
       if (isUp && !this._stickWasUp) {
         this._jumpPressed = true;
+        this._jumpBufferUntil = performance.now() + 150;
       }
       this._stickWasUp = isUp;
     };
@@ -212,25 +226,29 @@ export class InputManager {
       updateStick(e.clientX, e.clientY);
     }, { passive: false });
 
-    baseEl.addEventListener('pointermove', (e) => {
+    const onMove = (e) => {
       if (e.pointerId !== this._stickPointerId) return;
       e.preventDefault();
       updateStick(e.clientX, e.clientY);
-    }, { passive: false });
-
-    const release = (e) => {
-      if (e.pointerId !== this._stickPointerId) return;
-      this._stickPointerId = null;
-      this.stickX = 0;
-      this.stickY = 0;
-      this._stickWasUp = false;
-      knobEl.style.transform = 'translate3d(0, 0, 0)';
-      baseEl.classList.remove('active');
     };
 
+    const release = (e) => {
+      if (this._stickPointerId === null) return;
+      if (e && typeof e.pointerId === 'number' && e.pointerId !== this._stickPointerId) return;
+      resetStick();
+    };
+
+    baseEl.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointermove', onMove, { passive: false });
     baseEl.addEventListener('pointerup', release);
     baseEl.addEventListener('pointercancel', release);
     baseEl.addEventListener('lostpointercapture', release);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('touchend', (e) => {
+      if (e.touches && e.touches.length === 0) resetStick();
+    }, { passive: true });
+    window.addEventListener('touchcancel', () => resetStick(), { passive: true });
   }
 
   get moveX() {
@@ -252,7 +270,7 @@ export class InputManager {
       this.keys.has('Space') ||
       this.keys.has('KeyW') ||
       this.keys.has('ArrowUp') ||
-      this.stickY < -0.45 ||
+      this._stickWasUp ||
       this.touchPointers.jump.size > 0
     );
   }
@@ -281,8 +299,9 @@ export class InputManager {
   }
 
   consumeJumpPress() {
-    const v = this._jumpPressed;
+    const v = this._jumpPressed || performance.now() <= this._jumpBufferUntil;
     this._jumpPressed = false;
+    this._jumpBufferUntil = 0;
     return v;
   }
 
@@ -343,6 +362,7 @@ export class InputManager {
   clearQueued() {
     this._flipQueued = false;
     this._jumpPressed = false;
+    this._jumpBufferUntil = 0;
     this._touchJumpPressed = false;
     this._reloadQueued = false;
     this._mechToggleQueued = false;

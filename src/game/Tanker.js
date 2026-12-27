@@ -49,6 +49,7 @@ export class Tanker {
     this.boostActive = false;
     this.jetFuel = 1.0;
     this.isJetpacking = false;
+    this.coyoteTimer = 0;
     this.invulnTimer = 0;
     this.damageFlash = 0;
     this.pitch = 0;
@@ -332,6 +333,7 @@ export class Tanker {
     this.boostActive = false;
     this.jetFuel = 1.0;
     this.isJetpacking = false;
+    this.coyoteTimer = 0;
     this.invulnTimer = 0;
     this.damageFlash = 0;
     this.pitch = 0;
@@ -406,24 +408,29 @@ export class Tanker {
       this.facing = move > 0 ? 1 : -1;
     }
 
-    // Underside Jump-Thrusters to leap over wasteland barricades & spike traps
+    // Underside Jump-Thrusters with coyote-time (0.14s) so joystick-UP jumps never miss at pit edges!
+    if (this.grounded) {
+      this.coyoteTimer = 0.14;
+      this.jetFuel = Math.min(1.0, this.jetFuel + dt * 2.8);
+    } else if (this.coyoteTimer > 0) {
+      this.coyoteTimer -= dt;
+    }
+
     const jumpPressed = input.consumeJumpPress();
     this.isJetpacking = false;
-    if ((jumpPressed || (input.jumpHeld && this.grounded)) && this.grounded) {
-      this.vy = 13.8;
+    if ((jumpPressed || (input.jumpHeld && this.grounded)) && this.coyoteTimer > 0) {
+      this.vy = 14.2;
       this.grounded = false;
+      this.coyoteTimer = 0;
       this.audio?.playJump();
-      this.pitch = 0.14;
+      this.pitch = 0.15;
     } else if (!this.grounded && input.jumpHeld && this.jetFuel > 0 && this.gDrive > 2) {
-      this.vy += 36.0 * dt;
-      if (this.vy > 7.5) this.vy = 7.5;
-      this.jetFuel = Math.max(0, this.jetFuel - dt * 1.25);
-      this.gDrive = Math.max(0, this.gDrive - dt * 18);
+      this.vy += 38.0 * dt;
+      if (this.vy > 8.2) this.vy = 8.2;
+      this.jetFuel = Math.max(0, this.jetFuel - dt * 1.15);
+      this.gDrive = Math.max(0, this.gDrive - dt * 16);
       this.isJetpacking = true;
       this.audio?.playJetpackHum();
-    }
-    if (this.grounded) {
-      this.jetFuel = Math.min(1.0, this.jetFuel + dt * 2.5);
     }
 
     // Gravity & Floor integration

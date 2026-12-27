@@ -252,29 +252,66 @@ export class HUD {
       this.input.triggerMechToggle();
     });
 
-    // Fullscreen + Landscape Orientation Lock helper
+    // Fullscreen + Landscape Orientation Lock helper (with navigationUI: 'hide' for mobile browsers)
+    const isMobileTouch =
+      window.matchMedia?.('(pointer: coarse)')?.matches ||
+      navigator.maxTouchPoints > 0 ||
+      'ontouchstart' in window;
+    const isStandalonePWA =
+      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.navigator?.standalone === true;
+    let userExitedFullscreen = false;
+
     const enterFullscreenLandscape = () => {
       this.audio?.unlock();
       const el = document.documentElement;
-      const req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) {
-        Promise.resolve(req.call(el))
-          .then(() => {
-            screen.orientation?.lock?.('landscape').catch(() => {});
-          })
-          .catch(() => {});
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        try {
+          const p = req.call(el, { navigationUI: 'hide' });
+          Promise.resolve(p)
+            .then(() => {
+              screen.orientation?.lock?.('landscape').catch(() => {});
+            })
+            .catch(() => {
+              screen.orientation?.lock?.('landscape').catch(() => {});
+            });
+        } catch {
+          try {
+            req.call(el);
+          } catch {
+            // ignore
+          }
+          screen.orientation?.lock?.('landscape').catch(() => {});
+        }
       } else {
         screen.orientation?.lock?.('landscape').catch(() => {});
       }
     };
 
+    // Force Fullscreen Landscape automatically on mobile browsers on first touch / tap!
+    if (isMobileTouch && !isStandalonePWA) {
+      const autoMobileFullscreen = (e) => {
+        if (userExitedFullscreen) return;
+        if (document.fullscreenElement || document.webkitFullscreenElement) return;
+        if (e.target && e.target.closest?.('#btn-fullscreen')) return;
+        enterFullscreenLandscape();
+      };
+      window.addEventListener('pointerdown', autoMobileFullscreen, { capture: true, passive: true });
+      window.addEventListener('touchend', autoMobileFullscreen, { capture: true, passive: true });
+      window.addEventListener('click', autoMobileFullscreen, { capture: true, passive: true });
+    }
+
     // Fullscreen toggle
     this.container.querySelector('#btn-fullscreen').addEventListener('click', () => {
       this.audio?.unlock();
-      if (!document.fullscreenElement) {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        userExitedFullscreen = false;
         enterFullscreenLandscape();
       } else {
-        document.exitFullscreen?.().catch(() => {});
+        userExitedFullscreen = true;
+        (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
       }
     });
 
